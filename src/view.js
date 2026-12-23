@@ -55,6 +55,7 @@ export class View {
     this.ghost = [0, 1, 2].map(() => { const b = makeSkeleton(), m = new T.SkinnedMesh(this.cast.geo('b', 0), new T.MeshBasicMaterial({ color: '#9b5cff', transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false })); m.add(b[0]); m.updateMatrixWorld(true); m.bind(new T.Skeleton(b)); m.frustumCulled = false; m.visible = false; m.b = b; const gg = new T.Group(); gg.add(m); sc.add(gg); m.gg = gg; m.t = 9; return m; });
     this.eo = new Float32Array(S.p.length * 3 + 3); this.pv = null; this.buf = []; this.RS = newState(S.cfg); this.rep = null; this.ev = null; this.me = me; this.sd = S.h[me]?.on && S.h[me].team ? -1 : 1; this.cut = true; this.frz = S.p.map(() => 0); this.ar.score(S); this.lt = -1; this.hy = .1; this.adsh = 0;
   }
+  compile() { const r = this.r, w = []; if (this.q.reflect) { r.setRenderTarget(this.rt); w.push(r.compileAsync(this.sc, this.cam)); r.setRenderTarget(null); } w.push(r.compileAsync(this.sc, this.cam)); return Promise.all(w); } // เตรียม shader ทั้งภาพจริงและภาพสะท้อนพื้น โดยไม่ค้างจอ
   free() {
     const sc = this.old; if (!sc) return; this.old = null; sc.traverse(o => {
       if (o.isMesh || o.isPoints || o.isSprite) { if (!o.isSprite && !this.cast.owns(o.geometry)) o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const t of [m.map, m.emissiveMap]) if (t && !t.keep) t.dispose(); m.dispose(); } if (o.isInstancedMesh) o.dispose(); if (o.isSkinnedMesh) o.skeleton.dispose(); }
