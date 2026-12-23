@@ -288,7 +288,7 @@ function bot(S, i, dt) {
   // เกมรับ
   const gx = -d * S.hl;
   if (S.pr[p.team] === i) {
-    const dx = gx - b.x, dz = -b.z, L = hyp(dx, dz) || 1, db = hyp(b.x - p.x, b.z - p.z), near = D === 0 ? 1.25 : .85;
+    const dx = gx - b.x, dz = -b.z, L = hyp(dx, dz) || 1, db = hyp(b.x - p.x, b.z - p.z), near = D === 0 && b.ownT < 5 ? 1.25 : .85;
     go(p, b.x + dx / L * near + b.vx * .22, b.z + dz / L * near + b.vz * .22, db > 3, .12);
     if (m.phase === 1 && !b.hold && !b.sp && db < 1.25 && p.tcd <= 0 && !p.act && rnd(S) < dt * [1.2, 4, 7][D] * (S.nf === 1 ? .55 : 1)) { act(p, A.TACKLE, Math.atan2(b.x - p.x, b.z - p.z)); p.tcd = [1.5, .95, .65][D]; }
     return;
@@ -558,7 +558,7 @@ export function step(S, inputs) {
   // ใครไล่บอล ใครกดดัน (ทีมละคน)
   S.ch = [-1, -1]; S.pr = [-1, -1]; const bt = [1e9, 1e9], bp = [1e9, 1e9], hn = [9, 9];
   P.forEach((p, i) => { const e = hyp(p.x - b.x, p.z - b.z); if (p.hum >= 0) { hn[p.team] = min(hn[p.team], e); return; } if (p.gk || busy(p)) return; if (b.own < 0) { const t = intercept(S, p, 5.8)[2]; if (t < bt[p.team]) { bt[p.team] = t; S.ch[p.team] = i; } } const g = e + ((p.x - b.x) * adir(p.team) > 0 ? 2 : 0); if (g < bp[p.team]) { bp[p.team] = g; S.pr[p.team] = i; } });
-  for (let t = 0; t < 2; t++) if (hn[t] < 1.8) { S.ch[t] = -1; if (S.nf > 2) S.pr[t] = -1; }
+  for (let t = 0; t < 2; t++) if (hn[t] < 1.8) { S.ch[t] = -1; if (S.nf > 2 && (b.own < 0 || b.ownT < 3)) S.pr[t] = -1; } // คนประกบอยู่แล้วบอทไม่แย่งซีน เว้นแต่ปล่อยให้ถือบอลเกิน 3 วิ
   S.cv = [-1, -1]; for (let t = 0; t < 2; t++) { const g = -adir(t) * S.hl; if (hyp(g - b.x, b.z) > 17) continue; let bd = 1e9; P.forEach((p, i) => { if (p.team !== t || p.gk || p.hum >= 0 || busy(p) || i === S.pr[t]) return; const e = hyp(p.x - lerp(b.x, g, .35), p.z - b.z * .65); if (e < bd) { bd = e; S.cv[t] = i; } }); }
   if (m.phase === 0) { if (m.pt >= 0) { m.phase = 1; m.whi++; } }
   else if (m.phase === 1) { m.time -= dt; m.be0 = min(1, m.be0 + dt * .005); m.be1 = min(1, m.be1 + dt * .005); if (m.time <= 0 && !(b.own < 0 && b.kt === A.SHOT && b.ft < 1)) { if (m.s0 === m.s1 && cfg.gold) { m.gold = 1; m.time = 0; } else { m.phase = 4; m.pt = 0; m.whi++; const w = m.s0 > m.s1 ? 0 : m.s1 > m.s0 ? 1 : -1; P.forEach(p => act(p, p.team === w ? A.CELEB : A.SAD, p.h, rnd(S))); } } }
