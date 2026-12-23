@@ -5,7 +5,7 @@ import { kitThumb } from './paint.js';
 import { courtThumb } from './arena.js';
 import { Net, canNet, preNet } from './net.js';
 import { sfx, unlock, mute } from './audio.js';
-export const VER = '0.4', DATE = '2026-12-23';
+export const VER = '0.4.1', DATE = '2026-12-23';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], LS = 'toelek';
 const save = JSON.parse((() => { try { return localStorage.getItem(LS); } catch { return null; } })() || '{}');
 if (!save.v && save.opt?.gk === 1) save.opt.gk = 2; // รุ่นเก่ามีแค่ มี/ไม่มีโกล
@@ -171,7 +171,7 @@ for (const q of ['#snd', '#mute']) $(q).addEventListener('click', () => { unlock
 
 // ---------- เปิดเครื่อง ----------
 (async () => {
-  try { await Promise.race([Promise.all(['โต9', 'A1'].map(t => document.fonts.load('700 20px "Chakra Petch"', t))), new Promise(r => setTimeout(r, 2500))]); } catch { /* ใช้ฟอนต์สำรอง */ }
+  try { const gf = $('#gf'); await Promise.race([new Promise(r => { if (!gf || gf.media === 'all') r(); else { gf.addEventListener('load', r); gf.addEventListener('error', r); } }).then(() => Promise.all(['โต9', 'A1'].map(t => document.fonts.load('700 20px "Chakra Petch"', t)))), new Promise(r => setTimeout(r, 2500))]); } catch { /* ใช้ฟอนต์สำรอง */ }
   await new Promise(r => setTimeout(r, 30)); V = new View($('#c')); setCam(cam, true); attract(); try { await Promise.race([V.compile(), new Promise(r => setTimeout(r, 2500))]); } catch { /* เครื่องไม่รองรับก็คอมไพล์ตอนวาด */ } $('#load').remove(); $('#ver').textContent = `v${VER} · ${DATE}`; const q = new URLSearchParams(location.search), room = q.get('room'); show('home'); if (!canNet()) document.body.classList.add('nonet'); requestAnimationFrame(frame); setTimeout(warm, 250); if (/^\d{4}$/.test(room || '') && canNet()) { joinUI(room); show('join'); preNet(true); if (meInfo.name) joinRoom(room, true); } else setTimeout(preNet, 1500);
   Object.assign(window, { G: { stats: null, get S() { return S; }, V, ui, opt, solo, hostRoom, joinRoom, startHost, get lobby() { return lobby; }, get net() { return net; }, get mode() { return mode; }, get hist() { return hist; }, get me() { return me; }, get warmed() { return warmed; }, tick, A, inp, step } });
 })();
