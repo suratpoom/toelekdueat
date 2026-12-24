@@ -73,3 +73,23 @@ export function ballCanvas(b) { // แผ่นลายกาง 512x256 วา
 export function ballThumb(b, n = 112) { // ลูกกลมลงแสงสำหรับปุ่มเลือก
   const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n), D = im.data, R = n / 2 - 1; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = (x + .5 - n / 2) / R, v = (n / 2 - y - .5) / R, r = hypot(u, v); if (r > 1.02) continue; const z = Math.sqrt(max(0, 1 - r * r)), q = b.f([u * .94 + z * .34, v * .92 - z * .39 * .94, z * .86 - u * .34 + v * .37]), l = .34 + .74 * max(0, -u * .42 + v * .62 + z * .66), h = Math.pow(max(0, -u * .36 + v * .5 + z * .79), b.metal ? 16 : 42) * (b.metal ? 120 : 90), i = (y * n + x) * 4; for (let k = 0; k < 3; k++) D[i + k] = min(255, q[k] * l + h); D[i + 3] = 255 * min(1, max(0, (1 - r) * R + .5)); } g.putImageData(im, 0, 0); return c;
 }
+
+// ---------- แต่งนักบอล ----------
+// ค่าที่เก็บเป็นเลขลำดับ: f หน้า h ทรงผม hc สีผม b เครา sk สีผิว s รองเท้า · c = ต้นแบบคนเดิม (0-11) no = เบอร์ n = ชื่อ
+export const PARTS = [
+  ['f', 'หน้า', ['คมเข้ม', 'กรามเหลี่ยม', 'หน้าเรียว', 'ปากอิ่ม', 'หน้าเด็ก', 'จมูกโด่ง']],
+  ['h', 'ทรงผม', ['สกินเฮด', 'ปัดหลัง', 'หยิกฟู', 'แสกกลาง', 'มัดจุก', 'ถักแถว', 'ฮอว์ก', 'แสกข้าง']],
+  ['hc', 'สีผม', [['ดำ', '#120d0c'], ['น้ำตาลเข้ม', '#2e1a10'], ['น้ำตาล', '#5a3a20'], ['ทอง', '#d6ac5e'], ['แดง', '#a5301c'], ['เงิน', '#b9bcc2'], ['ฟ้า', '#2f7fd6'], ['ชมพู', '#e0559a'], ['เขียว', '#2fae66']]],
+  ['b', 'เครา', ['ไม่มี', 'ตอบาง', 'เต็มหน้า', 'คาง + หนวด', 'เฉพาะคาง', 'ไล่ระดับ']],
+  ['sk', 'สีผิว', [['ขาว', '#f0cdb0'], ['ขาวเหลือง', '#e6b996'], ['สองสี', '#d5a077'], ['แทน', '#c48a60'], ['คล้ำ', '#a66f48'], ['น้ำตาล', '#7a4c31'], ['เข้ม', '#5d3925']]],
+  ['s', 'รองเท้า', [['เหลืองดำ', '#f6f45a', '#14161b', '#b9723a'], ['แดงทอง', '#ff4b2b', '#ffd23f', '#f3efe6'], ['ฟ้าน้ำเงิน', '#39e0ff', '#1b2cc4', '#b9723a'], ['ขาวชมพู', '#ffffff', '#ff2f5e', '#c98a52'], ['ดำทอง', '#17191f', '#f6c945', '#b9723a'], ['ชมพูขาว', '#ff4fa0', '#ffffff', '#f3efe6'], ['ขาวเขียว', '#ffffff', '#1fbf8f', '#b9723a'], ['เขียวมะนาว', '#c6ff3d', '#1b1d24', '#f3efe6'], ['ขาวน้ำเงิน', '#e9ecf2', '#2f6bff', '#c98a52'], ['ม่วงเงิน', '#7b3ff2', '#d9dde6', '#f3efe6']]]];
+const part = k => PARTS.find(p => p[0] === k)[2];
+export const cleanTxt = (v, n) => typeof v === 'string' ? [...v.replace(/[\u0000-\u001f\u200b-\u200f\u2028-\u202f\u2066-\u2069]/g, '')].slice(0, n).join('') : '';
+export const cleanLook = o => { const r = {}; if (!o || typeof o !== 'object') return r; const int = (k, n) => { if (Number.isInteger(o[k]) && o[k] >= 0 && o[k] < n) r[k] = o[k]; }; for (const [k, , v] of PARTS) int(k, v.length); int('c', 12); int('no', 100); return r; };
+// ชื่อทีม ข้อความกลางสนาม และนักบอล 2 ทีม (ช่อง 0-4 = ผู้เล่น, 5 = โกล)
+export const cleanTeam = o => ({ tn: [0, 1].map(t => cleanTxt(o.tn?.[t], 14).trim()), ct: cleanTxt(o.ct, 14).trim(), sq: [0, 1].map(t => [0, 1, 2, 3, 4, 5].map(r => { const q = o.sq?.[t]?.[r]; return q && typeof q === 'object' ? { n: cleanTxt(q.n, 12).trim(), ...cleanLook(q) } : null; })) });
+export const teamsOf = cfg => kitsOf(cfg).f.map((k, t) => { const n = cleanTxt(cfg.tn?.[t], 14).trim(); return n ? { ...k, n } : k; }); // ชุด + ชื่อทีมที่ตั้งเอง
+export function wear(o) { // เลขที่เลือก → ค่าที่ใช้วาดตัว
+  const q = cleanLook(o), r = {}; if (q.f !== undefined) r.face = q.f; if (q.h !== undefined) r.hair = q.h; if (q.b !== undefined) r.beard = q.b; if (q.hc !== undefined) { r.hairC = part('hc')[q.hc][1]; r.beardC = q.hc > 2 ? '#3a2616' : undefined; } if (q.sk !== undefined) r.skin = part('sk')[q.sk][1]; if (q.s !== undefined) [, r.shoe, r.shoe2, r.sole] = part('s')[q.s];
+  r.k = Object.entries(q).filter(([k]) => k !== 'no').map(e => e.join('')).join('_'); return r;
+}

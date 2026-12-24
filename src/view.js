@@ -3,19 +3,20 @@ import * as T from 'three';
 import { A, BR, GW, DUR, lerp, angd, clamp, pickMate, laneBlock, passPw, thruAim, pack, unpack, newState } from './sim.js';
 import { makeSkeleton } from './body.js';
 import { FONT } from './paint.js';
-import { Cast, castOf, bodyTex } from './player.js';
-import { kitsOf, venueOf, ballOf, ballCanvas } from './looks.js';
+import { Cast, castOf, castAt, bodyTex, headTex } from './player.js';
+import { kitsOf, venueOf, ballOf, ballCanvas, teamsOf, wear } from './looks.js';
 import { Rig } from './anim.js';
 import { Arena, envMap, floorTex } from './arena.js';
 import { sfx, hype } from './audio.js';
 const { sin, cos, PI, min, max, abs, hypot, exp } = Math, rnd = Math.random;
 export const TEAM = [{ n: 'ไฟแดง', c: '#e8432a', ci: '#fff', m: '#e8432a' }, { n: 'ฟ้าขาว', c: '#eaf1f7', ci: '#2450d8', m: '#3d6bff' }]; // เปลี่ยนตามชุดที่เลือก
-export const setTeams = cfg => kitsOf(cfg).f.forEach((k, t) => Object.assign(TEAM[t], { n: k.n, c: k.c, ci: k.ci, m: k.m || k.c }));
+export const setTeams = cfg => teamsOf(cfg).forEach((k, t) => Object.assign(TEAM[t], { n: k.n, c: k.c, ci: k.ci, m: k.m || k.c }));
 export const ULTS = [null, { n: 'ลูกไฟพญานาค', d: 'ยิงแรงจนโกลปลิวเข้าไปทั้งคน', c: '#ff7a1f' }, { n: 'ลูกวนพายุ', d: 'บอลส่ายหนีทุกคนแล้วเลี้ยวเข้าประตู', c: '#7fd8ff' }, { n: 'เงาแยกร่าง', d: 'วาร์ปทะลุกองหลัง แล้ววิ่งเร็วขึ้น 3 วิ', c: '#b57bff' }, { n: 'แช่แข็งสนาม', d: 'คู่แข่งรอบตัวขยับไม่ได้ชั่วครู่', c: '#a8ecff' }];
 const NICK = ['ต้น', 'บอย', 'โอ๊ต', 'แบงค์', 'เจมส์', 'นัท', 'ก้อง', 'ปาล์ม', 'อาร์ม', 'ดิว', 'เบส', 'ฟลุ๊ค'], NUM = [10, 7, 9, 11, 8];
 
 // ใครใส่ชุดไหน เบอร์อะไร ชื่ออะไร (ใช้ทั้งตอนสร้างแมตช์และตอนเตรียมล่วงหน้า)
-function roster(S, names) { const kits = kitsOf(S.cfg); let nn = 0; return S.p.map((p, i) => { const hs = names.find(n => n && n.pl === i), name = hs ? hs.name : NICK[nn++ % NICK.length], num = p.gk ? 1 : NUM[p.role % 5]; return { kit: (p.gk ? kits.g : kits.f)[p.team], L: { ...castOf(p.team, p.gk, p.role), num, name, cap: !!hs } }; }); }
+export const nickOf = (t, r) => NICK[(t * 6 + r) % NICK.length], numOf = r => r === 5 ? 1 : NUM[r % 5]; // r = 5 คือโกล
+function roster(S, names) { const kits = kitsOf(S.cfg); return S.p.map((p, i) => { const hs = names.find(n => n && n.pl === i), r = p.gk ? 5 : p.role, q = hs ? hs.look : S.cfg.sq?.[p.team]?.[r], name = hs ? hs.name : q?.n || nickOf(p.team, r), num = q?.no ?? numOf(r), w = wear(q); return { kit: (p.gk ? kits.g : kits.f)[p.team], L: { ...(q?.c >= 0 && q.c < 12 ? castAt(q.c | 0) : castOf(p.team, p.gk, p.role)), ...w, num, name, cap: !!hs } }; }); }
 
 export class View {
   constructor(canvas) {
@@ -30,6 +31,12 @@ export class View {
     const q = this.q, c = this.cast; while (n-- > 0) { if (q.dpr > 1.3) q.dpr = max(1.25, q.dpr * .8); else if (q.reflect) q.reflect = false; else if (!c.lite) { c.lite = true; c.dirty = (c.dirty || 0) + 1; } else if (q.sh > 1024) { q.sh = 1024; if (this.key) { this.key.shadow.mapSize.set(1024, 1024); this.key.shadow.map?.dispose(); this.key.shadow.map = null; } } else if (q.dpr > .8) q.dpr *= .85; else break; this.lv++; } this.size();
   }
   size() { const w = innerWidth, h = innerHeight; this.r.setPixelRatio(this.q.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.rt.setSize(max(64, w * this.q.dpr / 2.2 | 0), max(64, h * this.q.dpr / 2.2 | 0)); }
+  man({ kit, L }, i) { // สร้างนักบอลหนึ่งคนลงฉาก
+    const p = this.S.p[i], { name, num } = L, pl = this.cast.make(kit, L), { g, b } = pl; this.sc.add(g);
+    const ice = new T.Mesh(this.iceG ??= iceGeo(), new T.MeshStandardMaterial({ color: '#bfeeff', transparent: true, opacity: .42, roughness: .06, metalness: .1, envMapIntensity: 2.2, flatShading: true, depthWrite: false })); ice.visible = false; ice.position.y = .95; g.add(ice);
+    return Object.assign(pl, { rig: new Rig(b), ice, name, num, r: { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0 } });
+  }
+  dress(i) { const o = this.pp[i]; this.pp[i] = this.man(roster(this.S, this.names)[i], i); this.pp[i].r = o.r; this.sc.remove(o.g); this.trash(o.g); } // เปลี่ยนหน้าตาคนเดียว ไม่ต้องสร้างฉากใหม่
   match(S, names, me) { // เริ่มแมตช์ใหม่
     this.free(); this.old = this.sc; // ฉากเก่าทิ้งหลังวาดฉากใหม่เฟรมแรก การ์ดจอจะได้ใช้ shader เดิมต่อ ไม่ต้องคอมไพล์ใหม่
     const sc = this.sc = new T.Scene(); const vn = venueOf(S.cfg); setTeams(S.cfg); if (this.envV !== vn) { this.env?.dispose(); this.env = envMap(this.r, vn); this.envV = vn; } sc.background = new T.Color(vn.bg); sc.fog = new T.Fog(...vn.fog); sc.environment = this.env; sc.environmentIntensity = .5; this.S = S; this.names = names;
@@ -37,11 +44,7 @@ export class View {
     const rim = new T.DirectionalLight(...vn.rim); rim.position.set(-9, 9, -12); const rim2 = new T.DirectionalLight(...vn.rim2); rim2.position.set(9, 7, -10); const hm = new T.HemisphereLight(...vn.hemi); this.pl = new T.PointLight('#ff7a2a', 0, 11, 1.6); for (const l of [key, rim, rim2, hm, this.pl]) { l.layers.enable(1); sc.add(l); } sc.add(key.target);
     this.ar = new Arena(sc, S, this.q); this.ar.ref.tRef.value = this.rt.texture;
     // นักเตะ
-    this.pp = roster(S, names).map(({ kit, L }, i) => {
-      const p = S.p[i], { name, num } = L, pl = this.cast.make(kit, L), { g, b } = pl; sc.add(g);
-      const ice = new T.Mesh(this.iceG ??= iceGeo(), new T.MeshStandardMaterial({ color: '#bfeeff', transparent: true, opacity: .42, roughness: .06, metalness: .1, envMapIntensity: 2.2, flatShading: true, depthWrite: false })); ice.visible = false; ice.position.y = .95; g.add(ice);
-      return Object.assign(pl, { rig: new Rig(b), ice, name, num, r: { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0 } });
-    });
+    this.pp = roster(S, names).map((q, i) => this.man(q, i));
     // บอล
     const ball = this.ball = new T.Mesh(new T.SphereGeometry(.116, 32, 20), ballMat(ballOf(S.cfg))); ball.castShadow = true; ball.layers.enable(1); sc.add(ball); this.fb = new T.Mesh(new T.SphereGeometry(.2, 20, 14), new T.MeshBasicMaterial({ color: new T.Color(4, 1.3, .3), transparent: true, opacity: .55, blending: T.AdditiveBlending, depthWrite: false })); this.fb.visible = false; sc.add(this.fb);
     // ตัวชี้
@@ -57,14 +60,17 @@ export class View {
   }
   compile() { const r = this.r, w = []; if (this.q.reflect) { r.setRenderTarget(this.rt); w.push(r.compileAsync(this.sc, this.cam)); r.setRenderTarget(null); } w.push(r.compileAsync(this.sc, this.cam)); return Promise.all(w); } // เตรียม shader ทั้งภาพจริงและภาพสะท้อนพื้น โดยไม่ค้างจอ
   free() {
-    const sc = this.old; if (!sc) return; this.old = null; sc.traverse(o => {
+    const sc = this.old; if (!sc) return; this.old = null; this.trash(sc);
+  }
+  trash(root) {
+    root.traverse(o => {
       if (o.isMesh || o.isPoints || o.isSprite) { if (!o.isSprite && !this.cast.owns(o.geometry)) o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const t of [m.map, m.emissiveMap]) if (t && !t.keep) t.dispose(); m.dispose(); } if (o.isInstancedMesh) o.dispose(); if (o.isSkinnedMesh) o.skeleton.dispose(); }
       else if (o.isLight && o.shadow?.map) o.shadow.dispose();
     });
   }
   *prep(cfg, names) { // ลงสีชุดกับพื้นของแมตช์ถัดไปและส่งเข้าการ์ดจอไว้ก่อน ทีละชิ้น
-    const S = newState(cfg), nm = names.map((n, i) => n ? { ...n, pl: S.h[i].pl } : null), o = this.cast.o; for (const { kit, L } of roster(S, nm)) { this.r.initTexture(bodyTex(kit, L, o.body, o.keep || 24)); yield; }
-    const v = venueOf(cfg); this.r.initTexture(floorTex(S.hl, S.hw, v)[0]); yield; if (v.glow) this.r.initTexture(floorTex(S.hl, S.hw, v, true)[0]);
+    const S = newState(cfg), nm = names.map((n, i) => n ? { ...n, pl: S.h[i].pl } : null), o = this.cast.o; for (const { kit, L } of roster(S, nm)) { this.r.initTexture(bodyTex(kit, L, o.body, o.keep || 24)); yield; if (L.k) { this.r.initTexture(headTex(L, o.head)); yield; } }
+    const v = venueOf(cfg); this.r.initTexture(floorTex(S.hl, S.hw, v, false, cfg.ct)[0]); yield; if (v.glow) this.r.initTexture(floorTex(S.hl, S.hw, v, true)[0]);
   }
   warm() { // เรียกทีละจังหวะตอนเครื่องว่าง คืน false เมื่อครบ
     this.wq ??= this.cast.warm([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 0, 2], [1, 0, 2], [0, 0, 3], [1, 0, 3], [0, 0, 4], [1, 0, 4]].map(a => castOf(...a))); return !this.wq.next().done;
@@ -119,8 +125,11 @@ export class View {
       const f = ui.free || { x: 0, y: 0 }, w = innerWidth, h = innerHeight, fr = (h - f.y) / h, fw = (w - f.x) / w; this.lkT = (this.lkT || 0) + dt; const t = this.lkT;
       if (ui.look === 'court') { const a = .75 + t * .16; P.set(cos(a) * (S.hl + 4), 9.5, sin(a) * (S.hw + 7)); L.set(0, .4, 0); fov = port ? 78 : 58; }
       else if (ui.look === 'ball') { const a = t * .7; fov = 34; const R = max(.36 / (Math.tan(fov * PI / 360) * fr), .36 / (Math.tan(fov * PI / 360) * asp * fw)); P.set(bp.x + cos(a) * R, bp.y + R * .36, bp.z + sin(a) * R); L.set(bp.x, bp.y, bp.z); }
-      else { const i = ui.look === 'k1' ? 1 : 0, q = this.pp[i].r, a = q.h + .42 + t * .62; fov = 34; const R = max(1.13 / (Math.tan(fov * PI / 360) * fr), .74 / (Math.tan(fov * PI / 360) * asp * fw)); P.set(q.x + sin(a) * R, 1.25, q.z + cos(a) * R); L.set(q.x, .93, q.z); }
-      this.pp.forEach((p, i) => { p.g.visible = ui.look === 'court' || ui.look === 'k' + i; }); k = 9; c.setViewOffset(w, h, -f.x / 2, f.y / 2, w, h);
+      else if (ui.zoom) { // แต่งนักบอล: ซูมตรงส่วนที่กำลังเลือก
+        const pm = this.pp[ui.pi || 0], q = pm.r, hw = pm.b[4].getWorldPosition(_w), [y, hh, a0, sw] = { head: [hw.y + .085, .2, .3, .75], foot: [.13, .27, .75, .7], back: [1.18, .5, PI, .35] }[ui.zoom], a = q.h + a0 + sin(t * .9) * sw; fov = 30; const R = max(hh / (Math.tan(fov * PI / 360) * fr), hh * .8 / (Math.tan(fov * PI / 360) * asp * fw)); P.set(q.x + sin(a) * R, y + R * .1, q.z + cos(a) * R); L.set(q.x, y, q.z);
+      }
+      else { const i = ui.look === 'man' ? ui.pi || 0 : ui.look === 'k1' ? 1 : 0, q = this.pp[i].r, a = q.h + .42 + t * .62; fov = 34; const R = max(1.13 / (Math.tan(fov * PI / 360) * fr), .74 / (Math.tan(fov * PI / 360) * asp * fw)); P.set(q.x + sin(a) * R, 1.25, q.z + cos(a) * R); L.set(q.x, .93, q.z); }
+      this.pp.forEach((p, i) => { p.g.visible = ui.look === 'court' || (ui.look === 'man' ? i === ui.pi : ui.look === 'k' + i); }); k = 9; c.setViewOffset(w, h, -f.x / 2, f.y / 2, w, h);
     }
     else if (ui.menu) { const a = this.t * .09 + .6, bx = bp.x; P.set(bx + cos(a) * 6.2, 1.5 + sin(a * .7) * .5, bp.z + sin(a) * 6.2); P.z = clamp(P.z, -S.hw - .6, S.hw + .6); P.x = clamp(P.x, -S.hl - .5, S.hl + .5); L.set(bx, .95, bp.z); fov = port ? 52 : 40; k = 2.2; if (port) L.y = -.82; else { const off = innerWidth > 700 ? .9 : .4; _v.subVectors(L, P).normalize(); L.x += _v.z * off; L.z -= _v.x * off; } }
     else if (replay) { const gx = this.goalSide * S.hl; if (this.rep.side) { P.set(gx + Math.sign(gx) * -3.5, 1.15, (bp.z > 0 ? -1 : 1) * 5.4); } else P.set(gx + Math.sign(gx) * 2.1, 2.7, 2.6); L.set(clamp(bp.x * .85 + gx * .15, -S.hl + 1.6, S.hl - 1.6), .95, bp.z * .8); fov = port ? 62 : 42; k = 7; }

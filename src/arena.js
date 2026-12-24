@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { GW, GH, GD } from './sim.js';
 import { FONT } from './paint.js';
-import { VENUES, venueOf, kitsOf } from './looks.js';
+import { VENUES, venueOf, teamsOf, cleanTxt } from './looks.js';
 const PI = Math.PI, rnd = Math.random;
 const cv = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; };
 const hex = (c, a) => { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16},${n >> 8 & 255},${n & 255},${a})`; };
@@ -27,7 +27,7 @@ const BASE = {
   acry(g, w, h, px, v) { g.fillStyle = v.play; g.fillRect(0, 0, w, h); lay(g, grain(.16, .14, 8000), w, h); },
   neon(g, w, h, px, v) { g.fillStyle = v.play; g.fillRect(0, 0, w, h); const s = .62 * px; g.strokeStyle = 'rgba(92,112,210,.24)'; g.lineWidth = 1.3; for (let j = 0, y = 0; y < h + s; y += s * .866, j++) for (let x = (j & 1) * s * .5; x < w + s; x += s) { g.beginPath(); for (let k = 0; k < 4; k++) { const a = PI / 2 + k * PI / 3; g.lineTo(x + Math.cos(a) * s * .577, y + Math.sin(a) * s * .577); } g.stroke(); } }
 };
-function paintFloor(g, w, h, hl, hw, M, v, glow) { // glow = วาดเฉพาะเส้นเรืองแสงบนพื้นดำ
+function paintFloor(g, w, h, hl, hw, M, v, glow, tx = 'เดือด') { // glow = วาดเฉพาะเส้นเรืองแสงบนพื้นดำ
   const px = w / ((hl + M) * 2), X = x => (x + hl + M) * px, Y = z => (z + hw + M) * px, R = Math.min(6, hw * .62), cr = Math.min(3, hw * .32);
   const key = s => { const gx = s * hl; g.beginPath(); g.moveTo(X(gx), Y(-GW - R)); g.arc(X(gx), Y(-GW), R * px, -PI / 2, s > 0 ? -PI : 0, s > 0); g.lineTo(X(gx - s * R), Y(GW)); g.arc(X(gx), Y(GW), R * px, s > 0 ? PI : 0, PI / 2, s > 0); g.closePath(); }, fill = ([c, a]) => { g.globalAlpha = a; g.fillStyle = c; g.fill(); g.globalAlpha = 1; };
   if (glow) { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); } else {
@@ -37,11 +37,11 @@ function paintFloor(g, w, h, hl, hw, M, v, glow) { // glow = วาดเฉพ�
   }
   const lw = Math.max(w > 600 ? 3 : 1.4, .08 * px), pass = (c, W, f) => { g.lineWidth = W; const hf = s => c[s > 0 ? 1 : 0]; if (f) g.filter = f; if (c[0] === c[1]) { g.strokeStyle = c[0]; g.strokeRect(X(-hl), Y(-hw), hl * 2 * px, hw * 2 * px); } else for (const s of [-1, 1]) { g.strokeStyle = hf(s); g.beginPath(); g.moveTo(X(0), Y(-hw)); g.lineTo(X(s * hl), Y(-hw)); g.lineTo(X(s * hl), Y(hw)); g.lineTo(X(0), Y(hw)); g.stroke(); } g.strokeStyle = c[2] || c[0]; g.beginPath(); g.moveTo(X(0), Y(-hw)); g.lineTo(X(0), Y(hw)); g.stroke(); g.beginPath(); g.arc(X(0), Y(0), cr * px, 0, 7); g.stroke(); for (const s of [-1, 1]) { g.strokeStyle = g.fillStyle = hf(s); key(s); g.stroke(); g.beginPath(); g.arc(X(s * (hl - R)), Y(0), .1 * px, 0, 7); g.fill(); for (const z of [-1, 1]) { g.beginPath(); g.arc(X(s * hl), Y(z * hw), .25 * px, 0, 7); g.stroke(); } } g.filter = 'none'; };
   const col = v.line2 ? [v.line, v.line2, '#ffffff'] : [v.line, v.line]; if (v.line2) { g.globalAlpha = .1; for (const k of [6, 4, 2.6, 1.8]) pass(col, lw * k); g.globalAlpha = 1; } pass(col, lw);
-  g.textAlign = 'center'; g.textBaseline = 'middle'; if (glow) return; g.fillStyle = v.ink; g.font = `700 ${cr * .92 * px}px ${FONT}`; g.fillText('เดือด', X(0), Y(.08));
+  g.textAlign = 'center'; g.textBaseline = 'middle'; if (glow) return; g.fillStyle = v.ink; { let z = cr * .92 * px; g.font = `700 ${z}px ${FONT}`; const tw = g.measureText(tx).width, mw = cr * 1.82 * px; if (tw > mw) { z *= mw / tw; g.font = `700 ${z}px ${FONT}`; } g.fillText(tx, X(0), Y(0) + z * .03); } // ข้อความยาวย่อให้พอดีวงกลม
   if (w > 600) { g.font = `700 ${1.5 * px}px ${FONT}`; g.fillStyle = v.base === 'conc' ? 'rgba(30,28,26,.3)' : 'rgba(255,240,230,.2)'; for (const z of [-1, 1]) { g.save(); g.translate(X(0), Y(z * (hw + 2.4))); if (z < 0) g.rotate(PI); g.fillText('โต๊ะเล็กเดือด', 0, 0); g.restore(); } for (let i = 0; i < v.wear; i++) { g.strokeStyle = `rgba(30,18,14,${rnd() * .11})`; g.lineWidth = 1 + rnd() * 2; const x = rnd() * w, y = rnd() * h, a = rnd() * 7; g.beginPath(); g.arc(x, y, 6 + rnd() * 26, a, a + .8); g.stroke(); } } // รอยรองเท้า
 }
-const floors = new Map(); export const floorTex = (hl, hw, v, glow) => { // จำพื้นล่าสุดไว้ เล่นสนามเดิมซ้ำไม่ต้องวาดใหม่
-  const M = 4, W = (hl + M) * 2, H = (hw + M) * 2, n = glow ? 1024 : 2048, k = [v.id, hl, glow ? 1 : 0].join('|'); let t = floors.get(k); if (t) floors.delete(k); else t = Object.assign(cv(n, Math.round(H * n / W), (g, w, h) => paintFloor(g, w, h, hl, hw, M, v, glow)), { keep: true }); floors.set(k, t); if (floors.size > 3) { const o = floors.keys().next().value; floors.get(o).dispose(); floors.delete(o); } return [t, W, H];
+const floors = new Map(); export const floorTex = (hl, hw, v, glow, ct) => { // จำพื้นล่าสุดไว้ เล่นสนามเดิมซ้ำไม่ต้องวาดใหม่
+  const M = 4, W = (hl + M) * 2, H = (hw + M) * 2, n = glow ? 1024 : 2048, tx = cleanTxt(ct, 14).trim() || 'เดือด', k = [v.id, hl, glow ? 1 : 0, glow ? '' : tx].join('|'); let t = floors.get(k); if (t) floors.delete(k); else t = Object.assign(cv(n, Math.round(H * n / W), (g, w, h) => paintFloor(g, w, h, hl, hw, M, v, glow, tx)), { keep: true }); floors.set(k, t); if (floors.size > 3) { const o = floors.keys().next().value; floors.get(o).dispose(); floors.delete(o); } return [t, W, H];
 };
 export function courtThumb(v, w = 200) { const c = document.createElement('canvas'), hl = 14, hw = 8, M = 1.6; c.width = w; c.height = Math.round(w * (hw + M) / (hl + M)); const g = c.getContext('2d'); paintFloor(g, w, c.height, hl, hw, M, v); return c; }
 
@@ -61,9 +61,9 @@ function skyTex(kind) { // กว้าง 2048 = รอบตัว 360°, ส�
 
 export class Arena {
   constructor(scene, S, q) {
-    this.g = new T.Group(); scene.add(this.g); const { hl, hw } = S, out = S.cfg.out, g = this.g, v = this.v = venueOf(S.cfg), kt = this.kt = kitsOf(S.cfg).f; this.S = S; this.t = 0; this.hype = 0; this.u = { uT: { value: 0 }, uH: { value: 0 } };
+    this.g = new T.Group(); scene.add(this.g); const { hl, hw } = S, out = S.cfg.out, g = this.g, v = this.v = venueOf(S.cfg), kt = this.kt = teamsOf(S.cfg); this.S = S; this.t = 0; this.hype = 0; this.u = { uT: { value: 0 }, uH: { value: 0 } };
     // พื้น
-    const [ft, W, H] = floorTex(hl, hw, v), fm = new T.MeshStandardMaterial({ map: ft, roughness: v.rough, metalness: 0, envMapIntensity: v.soft ? .08 : .22, color: v.tint }); if (v.glow) { fm.emissiveMap = floorTex(hl, hw, v, true)[0]; fm.emissive = new T.Color(v.glow, v.glow, v.glow); } this.ref = { tRef: { value: null }, mRef: { value: new T.Matrix4() }, kRef: { value: q.reflect ? v.refl : 0 }, kJit: { value: v.base === 'wood' ? 1 : v.base === 'conc' ? 2 : 0 } };
+    const [ft, W, H] = floorTex(hl, hw, v, false, S.cfg.ct), fm = new T.MeshStandardMaterial({ map: ft, roughness: v.rough, metalness: 0, envMapIntensity: v.soft ? .08 : .22, color: v.tint }); if (v.glow) { fm.emissiveMap = floorTex(hl, hw, v, true)[0]; fm.emissive = new T.Color(v.glow, v.glow, v.glow); } this.ref = { tRef: { value: null }, mRef: { value: new T.Matrix4() }, kRef: { value: q.reflect ? v.refl : 0 }, kJit: { value: v.base === 'wood' ? 1 : v.base === 'conc' ? 2 : 0 } };
     fm.onBeforeCompile = s => { Object.assign(s.uniforms, this.ref); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 mRef; varying vec4 vRef; varying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wp0=modelMatrix*vec4(transformed,1.); vWp=wp0.xyz; vRef=mRef*wp0;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tRef; uniform float kRef,kJit; varying vec4 vRef; varying vec3 vWp;').replace('#include <opaque_fragment>', 'if(kRef>0.){ vec2 r=vRef.xy/vRef.w; float gr=fract(sin(dot(floor(vWp.xz*vec2(3.,8.7)),vec2(12.99,78.2)))*43758.5); r.x+=(gr-.5)*.004*kJit; vec3 rc=texture2D(tRef,r,1.2).rgb*.4+texture2D(tRef,r+vec2(0.,.006),2.2).rgb*.35+texture2D(tRef,r+vec2(0.,-.01),3.2).rgb*.25; float fr=pow(1.-clamp(dot(normalize(cameraPosition-vWp),vec3(0.,1.,0.)),0.,1.),2.2); outgoingLight=outgoingLight*(1.-.35*fr*kRef)+min(rc,vec3(1.6))*(.07+.6*fr)*kRef; }\n#include <opaque_fragment>'); };
     const fl = new T.Mesh(new T.PlaneGeometry(W, H), fm); fl.rotation.x = -PI / 2; fl.receiveShadow = true; g.add(fl); this.floor = fl;
     const sub = new T.Mesh(v.sky ? new T.CircleGeometry(57, 40) : new T.PlaneGeometry(120, 90), new T.MeshStandardMaterial({ color: v.sub, roughness: .9 })); sub.rotation.x = -PI / 2; sub.position.y = -.03; g.add(sub);
