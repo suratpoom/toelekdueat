@@ -1,8 +1,8 @@
 // ตัวจำลองเกม: ไม่มีภาพ ไม่มีเสียง รันเหมือนกันทุกเครื่อง (host คุมผล, เครื่องเพื่อนเดาล่วงหน้าด้วยโค้ดชุดเดียวกัน)
 // แกน x = ความยาวสนาม, z = ความกว้าง, y = สูง · ทีม 0 บุก +x, ทีม 1 บุก -x · heading h: หน้าไปทาง (sin h, cos h)
 export const DT = 1 / 60, BR = 0.11, GW = 1.5, GH = 2.0, GD = 1.05, GRAV = 9.81;
-export const A = { NONE: 0, SHOT: 1, PASS: 2, LOB: 3, HEAD: 4, TACKLE: 5, SLIDE: 6, STEP: 7, CUT: 8, DRAG: 9, ROUL: 10, STUMBLE: 11, FALL: 12, DIVE: 13, CATCH: 14, THROW: 15, CELEB: 16, SAD: 17, ULT: 18, FREEZE: 19, SIDE: 20 };
-export const BT = { SHOOT: 1, PASS: 2, LOB: 4, SKILL: 8, SPRINT: 16, ULT: 32, AUTO: 64 }; // AUTO = เปิดสลับตัวอัตโนมัติ
+export const A = { NONE: 0, SHOT: 1, PASS: 2, LOB: 3, HEAD: 4, TACKLE: 5, SLIDE: 6, STEP: 7, CUT: 8, DRAG: 9, ROUL: 10, STUMBLE: 11, FALL: 12, DIVE: 13, CATCH: 14, THROW: 15, CELEB: 16, SAD: 17, ULT: 18, FREEZE: 19, SIDE: 20, THRU: 21 }; // THRU = คำสั่งส่งทะลุช่อง (ท่าเตะใช้ PASS)
+export const BT = { SHOOT: 1, PASS: 2, LOB: 4, SKILL: 8, SPRINT: 16, ULT: 32, AUTO: 64, THRU: 128 }; // AUTO = เปิดสลับตัวอัตโนมัติ
 export const DUR = [0, .52, .36, .46, .55, .42, .95, .46, .38, .44, .58, .8, 1.3, 1.12, .66, .5, 9, 9, .95, 1.8, .72];
 export const TC = [0, .15, .09, .13, .14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .2, 0, 0, .62, 0, 0]; // เวลาที่เท้าโดนบอล
 export const COURTS = { 1: { L: 24, W: 14 }, 2: { L: 28, W: 16 }, 3: { L: 32, W: 18 }, 5: { L: 40, W: 20 } };
@@ -13,7 +13,7 @@ const FORM = {
 const PF = 'x z vx vz h team gk role hum ph act at ad ap af ax az st cd tcd bst btT btX btZ btD ix iz isp ult tr'.split(' ');
 const BF = 'x y z vx vy vz own last lteam recv ft kt kseq cv fx nt lt tf tseq hold holdT sp spT gx gy gz ownT'.split(' ');
 const MF = 'tick phase pt time s0 s1 kt seed scorer gseq ot tt ox oz tk whi slow gold be0 be1 useq up uk gs gsq pseq bseq wseq sseq stseq skseq own2'.split(' ');
-const HF = 'pl team ult en pb chg buf bufT bufP mx mz bt ack on hd pc pk sw'.split(' ');
+const HF = 'pl team ult en pb chg buf bufT bufP mx mz bt ack on hd pc pk sw sk'.split(' ');
 export const MAXH = 10;
 
 const hyp = Math.hypot, sin = Math.sin, cos = Math.cos, abs = Math.abs, min = Math.min, max = Math.max;
@@ -99,11 +99,12 @@ const slick = p => isSkill(p) && p.at < .3 && p.cd + p.at < 1.7;
 
 function startKick(S, i, type, pw, ix, iz, to) {
   const p = S.p[i], hold = p.gk && S.b.own === i && S.b.hold; if (busy(p) || p.act === A.ULT) return;
-  p.ix = ix; p.iz = iz;
+  p.ix = ix; p.iz = iz; let th = null; if (type === A.THRU) { type = A.PASS; if (!p.gk) th = thruAim(S, i, ix, iz, pw); }
   const sh = -((S.b.x - p.x) * cos(p.h) - (S.b.z - p.z) * sin(p.h)); // บอลอยู่ซ้ายหรือขวา
   p.af = abs(sh) < .06 ? 1 : (sh < 0 ? 1 : -1);
   let h = p.h;
   if (type === A.SHOT) { const t = aimShot(S, p, pw, ix, iz, false); h = Math.atan2(t.x - p.x, t.z - p.z); }
+  else if (th) { p.btD = 100 + th.j; h = Math.atan2(th.x - p.x, th.z - p.z); } // 100+ = ทะลุช่อง
   else { const j = to >= 0 ? to : pickMate(S, i, ix, iz, pw); p.btD = j; if (j >= 0) h = Math.atan2(S.p[j].x - p.x, S.p[j].z - p.z); else if (hyp(ix, iz) > .2) h = Math.atan2(ix, iz); }
   if (hold && type !== A.SHOT) { const q = S.p[p.btD]; if (q && laneBlock(S, p.x, p.z, q.x, q.z, p.team, 1.3) > .3 && hyp(q.x - p.x, q.z - p.z) > 4) type = A.LOB; act(p, A.THROW, h, max(pw, .45)); p.btX = type; return; } // มีคนขวาง = ขว้างข้ามหัว
   act(p, S.b.y > 1.15 && !hold ? A.HEAD : type, h, pw); if (p.act === A.HEAD) p.btX = type;
@@ -116,16 +117,17 @@ function aimShot(S, p, pw, ix, iz, real) {
   let tz = clamp(iz * 1.95, -1.24, 1.24), ty = lerp(.2, 1.62, Math.pow(pw, 1.4));
   if (mag < .2) tz = p.z > 0 ? -.95 : .95;
   if (p.hum >= 0 && abs(iz) < .34) { // ไม่ได้ดันจอยเลือกมุมชัด ๆ → หามุมที่ห่างโกลให้
-    let gk = null; for (const q of S.p) if (q.gk && q.team !== p.team) gk = q; const c = gk ? p.z + (gk.z - p.z) * clamp(D / max(.6, abs(gk.x - p.x)), 1, 4) : 0, sd = abs(iz) > .14 ? Math.sign(iz) : c > .06 ? -1 : c < -.06 ? 1 : p.z > 0 ? -1 : 1; tz = sd * lerp(1.02, 1.16, min(1, abs(iz) * 3));
+    let gk = null; for (const q of S.p) if (q.gk && q.team !== p.team) gk = q; const c = gk ? p.z + (gk.z - p.z) * clamp(D / max(.6, abs(gk.x - p.x)), 1, 4) : 0, sd = abs(iz) > .14 ? Math.sign(iz) : c > .06 ? -1 : c < -.06 ? 1 : p.z > 0 ? -1 : 1, lb = s => laneBlock(S, p.x, p.z, gx, s * 1.08, p.team, .62); tz = (abs(iz) <= .14 && lb(sd) > lb(-sd) + .3 ? -sd : sd) * lerp(1.02, 1.16, min(1, abs(iz) * 3)); // มีคนยืนขวางมุมนั้น = ไปอีกมุม
   } else if (p.hum >= 0) tz = Math.sign(iz) * min(1.29, 1.1 + (abs(iz) - .34) * .7); // ดันจอยเลือกมุมเอง = ชิดเสากว่า เสี่ยงกว่า
   if (real) {
     // ยิ่งไกล ยิ่งแรงเกิน วิ่งเต็มฝีเท้า มีคนประกบ หรือบิดตัวยิง = ยิ่งพลาดเป้า · เพิ่งล็อกหลบผ่าน = มีจังหวะยิงสบาย
     const nd = pressure(S, p), sp = hyp(p.vx, p.vz), tw = abs(angd(Math.atan2(gx - p.x, tz - p.z), p.h)), g = () => (rnd(S) + rnd(S) + rnd(S)) / 1.5 - 1;
-    let e = .05 + D * .045 + max(0, pw - .7) * D * .09 + max(0, sp - 4) * D * .006 + (nd < 1.1 ? .3 : nd < 1.8 ? .13 : 0) + (tw > .9 ? .2 : 0); if (p.cd > .8 && nd > 1) e *= .72; if (p.hum < 0) e *= [1.5, 1.1, .8][S.cfg.diff];
+    let e = .05 + D * .045 + max(0, pw - .7) * D * .09 + max(0, sp - 4) * D * .006 + (nd < 1.1 ? .3 : nd < 1.8 ? .13 : 0) + (tw > .9 ? .2 : 0); if (p.cd > .8 && nd > 1) e *= .72; e *= p.hum < 0 ? [1.6, 1.3, .95][S.cfg.diff] : [.7, .78, .86][S.cfg.diff];
     tz += g() * e * 1.25; ty += g() * e * .85 + max(0, pw - .9) * 4.2 * min(1.2, D / 9); ty = max(.13, ty);
   }
   return { x: gx, z: tz, y: ty };
 }
+export const shotPw = t => clamp(.34 + max(0, t - .03) / .62 * .66, .34, 1); // แตะ = เบา (ราว 20 ม./วิ) ค้าง .65 วิ = เต็มแรง
 export const passPw = t => clamp(.15 + (t - .12) / .5 * .85, .15, 1); // กดค้างกี่วิ → แรงส่ง 0-1
 export function laneBlock(S, x0, z0, x1, z1, team, r) {
   const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1; let c = 0;
@@ -141,6 +143,20 @@ export function pickMate(S, i, ix, iz, pw = .3) {
     const an = abs(angd(Math.atan2(dx, dz), h)), aim = st && an < .45;
     const s = (st ? an * (gk ? 1.7 : 1.15) : an * .15) - (aim ? .5 : 0) + abs(d - want) * (pw > .4 && !gk ? .08 : .035) + min(1.6, laneBlock(S, p.x, p.z, q.x, q.z, p.team, gk ? 1.4 : 1)) * (st ? aim ? .4 : .8 : 1.4) + max(0, 2.2 - pressure(S, q)) * (st ? .15 : .4) + (q.gk ? 1.6 : 0) - (q.hum >= 0 ? .15 : 0);
     if (s < bs) { bs = s; best = j; }
+  }
+  return best;
+}
+// ส่งทะลุช่อง: หาที่ว่างข้างหน้าเพื่อนที่เพื่อนวิ่งถึงก่อนคู่แข่ง (จอย = อยากให้ไปทางไหน, แรง = แทงลึกแค่ไหน)
+export function thruAim(S, i, ix, iz, pw = .4) {
+  const p = S.p[i], d = adir(p.team), mag = hyp(ix, iz), st = mag > .2, h = st ? Math.atan2(ix, iz) : d * Math.PI / 2, L0 = lerp(3.2, 9, pw); let best = null, bs = 1e9;
+  for (let j = 0; j < S.p.length; j++) {
+    const q = S.p[j]; if (j === i || q.team !== p.team || q.gk || busy(q)) continue;
+    for (let k = -1; k <= 1; k++) for (let n = 0; n < 3; n++) {
+      const L = L0 * (n ? n > 1 ? .4 : .66 : 1), a = k * .62, x = clamp(q.x + d * cos(a) * L, -S.hl + 2.4, S.hl - 2.4), z = clamp(q.z + sin(a) * L, -S.hw + 1.5, S.hw - 1.5), dx = x - p.x, dz = z - p.z, D = hyp(dx, dz), run = hyp(x - q.x, z - q.z); if (D < 3 || run < 1.8) continue;
+      let to = 9; for (const o of S.p) if (o.team !== p.team && o.act !== A.FALL) { if (o.gk && abs(x) < S.hl - 5) continue; to = min(to, max(0, hyp(o.x + o.vx * .3 - x, o.z + o.vz * .3 - z) - .5) / 6); }
+      const tm = max(0, hyp(q.x + q.vx * .3 - x, q.z + q.vz * .3 - z) - .4) / 6.2, an = abs(angd(Math.atan2(dx, dz), h)), s = an * (st ? .9 : .3) - clamp(to - tm, -.8, .8) * 2 + min(1.5, laneBlock(S, p.x, p.z, x, z, p.team, 1)) * .9 + max(0, (p.x - x) * d) * .12 + max(0, D - 17) * .15 + n * .1 + abs(k) * .05 - min(1, abs(q.z - z) * .02);
+      if (s < bs) { bs = s; best = { j, x, z, ok: to - tm > -.05 }; }
+    }
   }
   return best;
 }
@@ -160,8 +176,13 @@ function doKick(S, i) {
     else { const q = ballistic(b, t.x, t.y, t.z, sp); const cv = clamp(-iz * d * .022 * (1 - p.ap * .5), -.022, .022); launch(S, i, q.vx, q.vy, q.vz, type, 0); b.gx = t.x; b.gy = t.y; b.gz = t.z; void cv; }
     if (Hs) Hs.en = min(1, Hs.en + .03); else addBe(S, p.team, .05);
   } else {
-    let j = p.btD; if (type === A.LOB && S.nf === 1 && !(j >= 0 && P[j].gk === 0)) j = -1;
-    if (j >= 0) {
+    let j = p.btD, th = null; if (j >= 100) { j -= 100; th = thruAim(S, i, ix, iz, p.ap); if (th) j = th.j; } if (type === A.LOB && S.nf === 1 && !(j >= 0 && P[j].gk === 0)) j = -1;
+    if (th) { // แรงบอลพอดีให้ไปถึงที่ว่างพร้อมเพื่อน แล้วค่อย ๆ ช้าลงตรงนั้น
+      const q = P[j], dx = th.x - b.x, dz = th.z - b.z, dd = hyp(dx, dz) || 1, T = max(.45, max(0, hyp(th.x - q.x - q.vx * .25, th.z - q.z - q.vz * .25) - .5) / 6.1 + .28); let va = 3; for (const top = lerp(8.5, 4.5, abs(dz) / dd); va < top; va += .5) { const v0 = Math.sqrt(va * va + 2.9 * dd); if (dd / ((v0 + va) * .5) <= T) break; } const v0 = min(20, Math.sqrt(va * va + 2.9 * dd) * (1 + dd * .007));
+      if (laneBlock(S, b.x, b.z, th.x, th.z, p.team, .95) > .4 && dd > 6) { const ap = clamp(dd * .17, 1.6, 2.6), vy = Math.sqrt(2 * GRAV * ap), t = 2 * vy / GRAV, k = max(.72, 1 - 1.6 / dd); launch(S, i, dx * k / t, vy, dz * k / t, A.PASS); } // มีคนขวาง = ชิพข้ามไปตก
+      else launch(S, i, dx / dd * v0, 0, dz / dd * v0, A.PASS);
+      b.recv = j; if (Hs) { Hs.en = min(1, Hs.en + .02); if (P[j].hum < 0) control(S, p.hum, j); }
+    } else if (j >= 0) {
       const q = P[j]; let d0 = hyp(q.x - b.x, q.z - b.z);
       if (type === A.PASS || type === A.THROW) {
         // แรงตามที่กดค้าง: va = ความเร็วตอนถึงเท้าเพื่อน แล้วคิดกลับเป็นความเร็วออกเท้า พร้อมเผื่อคนรับกำลังวิ่ง
@@ -245,7 +266,7 @@ function human(S, slot, inp, dt) {
   if (P[h.pl].gk && b.own !== h.pl && P[h.pl].act !== A.THROW) switchTo(S, slot, true); // โกลปล่อยบอลแล้ว กลับไปคุมตัวในสนาม
   let i = h.pl, p = P[i]; p.ix = inp.mx; p.iz = inp.mz; p.isp = inp.b & BT.SPRINT ? 1 : 0;
   h.en = UL(S) ? min(1, h.en + dt * .006) : 0; if (h.bufT > 0) h.bufT -= dt; else h.buf = 0;
-  if (m.phase !== 1) { h.chg = h.pc = 0; return; }
+  if (m.phase !== 1) { h.chg = h.pc = 0; if (m.phase !== 2) h.sk = 0; else if (m.pt > .8 && edge & ~(BT.SPRINT | BT.AUTO)) h.sk = 1; return; }
   const retake = () => { if (h.pl !== i) { i = h.pl; p = P[i]; p.ix = inp.mx; p.iz = inp.mz; p.isp = inp.b & BT.SPRINT ? 1 : 0; } }, ourPass = b.own < 0 && b.recv >= 0 && P[b.recv].team === p.team;
   autoSwitch(S, slot, inp, dt); retake();
   const grab = inp.b & (BT.PASS | BT.SKILL); if (!grab || b.own === i || ourPass) h.hd = 0; else { const t0 = h.hd; h.hd = min(9, t0 + dt); if (edge & grab && hyp(b.x - p.x, b.z - p.z) > 1.9) h.hd = max(h.hd, .14); if (t0 < .14 && h.hd >= .14 && inp.b & BT.AUTO) { switchTo(S, slot, true); retake(); } if (h.hd >= .14) hunt(S, i, dt); }
@@ -264,14 +285,15 @@ function human(S, slot, inp, dt) {
     return;
   }
   if (inp.b & BT.SHOOT) h.chg += dt;
-  if (rel & BT.SHOOT && h.chg > 0) { const pw = clamp(h.chg / .7, .15, 1); h.chg = 0; if (mine && !p.act && !busy(p)) startKick(S, i, A.SHOT, pw, p.ix, p.iz); else { h.buf = A.SHOT; h.bufP = pw; h.bufT = mine ? 1.3 : .6; } }
+  if (rel & BT.SHOOT && h.chg > 0) { const pw = shotPw(h.chg); h.chg = 0; if (mine && !p.act && !busy(p)) startKick(S, i, A.SHOT, pw, p.ix, p.iz); else { h.buf = A.SHOT; h.bufP = pw; h.bufT = mine ? 1.3 : .6; } }
   if (!(inp.b & BT.SHOOT)) h.chg = 0;
   // ส่งเลียด/โด่ง: กดค้างแล้วปล่อย แตะ = เบาให้คนใกล้ ค้าง = แรงให้คนไกล (กดรอไว้ตอนบอลกำลังมาก็ได้)
-  if (edge & (BT.PASS | BT.LOB)) {
-    const lob = !(edge & BT.PASS); if (mine || b.recv === i && b.own < 0) { h.pk = lob ? A.LOB : A.PASS; h.pc = .001; }
-    else if (b.own < 0) { h.buf = lob ? A.LOB : A.PASS; h.bufP = .3; h.bufT = .4; } else if (lob) { switchTo(S, slot); h.sw = 2.5; } else if (P[b.own].hum < 0) { P[b.own].btT = 0; m.own2 = i + 1; }
+  const kd = edge & BT.PASS ? A.PASS : edge & BT.LOB ? A.LOB : edge & BT.THRU && S.nf > 1 && !p.gk ? A.THRU : 0;
+  if (kd) {
+    const lob = kd === A.LOB; if (mine || b.recv === i && b.own < 0) { h.pk = kd; h.pc = .001; }
+    else if (b.own < 0) { h.buf = kd; h.bufP = .3; h.bufT = .4; } else if (lob) { switchTo(S, slot); h.sw = 2.5; } else if (kd === A.PASS && P[b.own].hum < 0) { P[b.own].btT = 0; m.own2 = i + 1; }
   }
-  if (h.pc > 0) { if (inp.b & (h.pk === A.LOB ? BT.LOB : BT.PASS)) h.pc = min(1.5, h.pc + dt); else { const pw = passPw(h.pc); h.pc = 0; if (mine && !p.act && !busy(p)) startKick(S, i, h.pk, pw, p.ix, p.iz); else { h.buf = h.pk; h.bufP = pw; h.bufT = mine ? 1.3 : .7; } } }
+  if (h.pc > 0) { if (inp.b & (h.pk === A.LOB ? BT.LOB : h.pk === A.THRU ? BT.THRU : BT.PASS)) h.pc = min(1.5, h.pc + dt); else { const pw = passPw(h.pc); h.pc = 0; if (mine && !p.act && !busy(p)) startKick(S, i, h.pk, pw, p.ix, p.iz); else { h.buf = h.pk; h.bufP = pw; h.bufT = mine ? 1.3 : .7; } } }
   if (edge & BT.SKILL && mine && !b.sp && !p.gk) skill(S, i, p.ix, p.iz);
 }
 
@@ -309,6 +331,7 @@ function bot(S, i, dt) {
   if (b.own < 0 && m.phase === 1) {
     if (b.recv === i || S.ch[p.team] === i && !(b.recv >= 0 && P[b.recv].team === p.team && b.ft < 1.6) && !(b.lteam !== p.team && b.ft < (b.kt === A.THROW ? [.9, .7, .5][D] : b.recv >= 0 && P[b.recv].hum >= 0 ? [.7, .5, .3][D] : 0))) { const q = intercept(S, p, 5.8 * SPD[D]); go(p, q[0], q[1], true, .1); return; }
   }
+  if (S.rn && S.rn.j === i) { go(p, S.rn.x, S.rn.z, true, .3); return; } // เพื่อนกำลังกดส่งทะลุช่องให้: ออกตัวก่อนเลย
   if (team === p.team) { // หาช่องรับบอล
     if (p.btT <= 0) {
       p.btT = .45 + rnd(S) * .4; const f = FORM[S.nf][p.role], bu = b.x * d / S.hl; let bs = -1e9;
@@ -349,7 +372,7 @@ function botBall(S, i, dt) {
     const lane = laneBlock(S, p.x, p.z, gx, 0, p.team, .7), R = [9.5, 12, 14][D] * (S.nf === 1 ? .8 : S.nf > 3 ? 1.3 : 1);
     if (gd < R && lane < .8 && rnd(S) < .16 + .8 * Math.pow(1 - gd / R, .8)) {
       let gk = null; for (const q of P) if (q.gk && q.team !== p.team) gk = q;
-      const zt = (gk && gk.z > .12) || (!gk && rnd(S) < .5) ? -1 : 1, acc = [.45, .75, .95][D]; startKick(S, i, A.SHOT, clamp(.35 + gd * .035 + rnd(S) * .25, .3, .9), d * .8, zt * .62 * (rnd(S) < acc ? 1 : rnd(S) - .3)); return;
+      const zt = (gk && gk.z > .12) || (!gk && rnd(S) < .5) ? -1 : 1, acc = [.4, .62, .85][D]; startKick(S, i, A.SHOT, clamp(.35 + gd * .035 + rnd(S) * .25, .3, .9), d * .8, zt * .62 * (rnd(S) < acc ? 1 : rnd(S) - .3)); return;
     }
     if (m.own2 > 0) { const j = m.own2 - 1; m.own2 = 0; if (P[j].team === p.team && j !== i) { startKick(S, i, laneBlock(S, p.x, p.z, P[j].x, P[j].z, p.team, .7) > .6 ? A.LOB : A.PASS, .45, P[j].x - p.x, P[j].z - p.z, j); return; } }
     if (nd < 1.75 && p.cd <= 0 && p.st > .3 && rnd(S) < [.06, .16, .3][D]) { const s = nq && ((nq.x - p.x) * cos(p.h) - (nq.z - p.z) * sin(p.h)) > 0 ? -1 : 1, h = p.h + s * 1.25 * (rnd(S) < .8 ? 1 : 0); skill(S, i, sin(h), cos(h)); return; }
@@ -398,17 +421,18 @@ function keeper(S, i, dt) {
     if (t < .36) { save(S, p, t, z, y, 9); return; }
     p.ix = 0; p.iz = clamp((z - p.z) * 3, -1, 1); return;
   }
+  const hs = b.last >= 0 && P[b.last].hum >= 0, kf = hs ? [1.45, 1.3, 1.12][D] : [.85, .88, .95][D];
   if (free && m.phase === 1 && vx > 5.5 && b.lteam !== p.team) {
     const t = (abs(b.x - gx) - abs(p.x - gx)) / vx;
     const near = b.ft + t < .27 && abs(sin(b.kseq * 3.7 + .6)) < [.36, .62, .8][D]; // ยิงระยะเผาขน: อ่านออกก็ตั้งบล็อกทัน
-    if (t > -.02 && t < 1.05 && b.ft > (near ? .015 : [.1, .07, .05][D] + abs(sin(b.kseq * 12.9 + 1.7)) * [.27, .27, .2][D] * clamp((vx - 11) / 10, .3, 1.1))) {
+    if (t > -.02 && t < 1.05 && b.ft > (near ? .015 : [.1, .07, .05][D] + (hs ? [.05, .035, .015][D] : 0) + abs(sin(b.kseq * 12.9 + 1.7)) * [.27, .27, .2][D] * clamp((vx - 11) / 10, .3, 1.1))) {
       const z = b.z + b.vz * t, y = max(BR, b.y + b.vy * t - .5 * GRAV * t * t), e = z - p.z;
-      if (abs(z) < GW + .75 && y < 2.7) { if (t < .37) { const er = ((rnd(S) + rnd(S) + rnd(S)) / 1.5 - 1) * [1.25, .95, .76][D] * clamp(vx / 22, .5, 1.25) * clamp(abs(e) / .8, .22, 1.1) * (near ? .4 : clamp(1.5 - (b.ft + t) * 1.15, .5, 1.2)); save(S, p, t, z + er, y, [3.3, 4.5, 5.3][D]); } // กะทิศพลาดได้ ยิ่งมือใหม่ยิ่งพลาดบ่อย
+      if (abs(z) < GW + .75 && y < 2.7) { if (t < .37) { const er = ((rnd(S) + rnd(S) + rnd(S)) / 1.5 - 1) * [1.25, .95, .76][D] * kf * clamp(vx / 22, .5, 1.25) * clamp(abs(e) / .8, .22, 1.1) * (near ? .4 : clamp(1.5 - (b.ft + t) * 1.15, .5, 1.2)); save(S, p, t, z + er, y, [3.3, 4.5, 5.3][D]); } // กะทิศพลาดได้ ยิ่งมือใหม่ยิ่งพลาดบ่อย
         else { p.ix = 0; p.iz = clamp(e * 2.2, -1, 1); } return; }
     }
   }
   // อ่านจังหวะง้างเท้า: ขยับไปทางมุมที่เล็งก่อนบอลออก
-  const o = b.own >= 0 ? P[b.own] : null; if (o && o.team !== p.team && o.act === A.SHOT && abs(gx - o.x) < 13 && abs(sin(b.kseq * 7.3 + 2)) < [.35, .7, .9][D]) { const z = aimShot(S, o, o.ap, o.ix, o.iz, false).z * .75; p.ix = 0; p.iz = clamp((z - p.z) * 3, -1, 1); return; }
+  const o = b.own >= 0 ? P[b.own] : null; if (o && o.team !== p.team && o.act === A.SHOT && abs(gx - o.x) < 13 && abs(sin(b.kseq * 7.3 + 2)) < [.35, .7, .9][D] * (o.hum >= 0 ? .6 : 1)) { const z = aimShot(S, o, o.ap, o.ix, o.iz, false).z * .75; p.ix = 0; p.iz = clamp((z - p.z) * 3, -1, 1); return; }
   const bd = hyp(b.x - gx, b.z);
   if (free && bd < 5.4 && hyp(b.vx, b.vz) < 9 && b.y < 1.6 && b.ft > .25) { let mn = 1e9; for (const q of P) if (q !== p) mn = min(mn, hyp(q.x - b.x, q.z - b.z)); if (hyp(b.x - p.x, b.z - p.z) < mn + .5) { go(p, b.x, b.z, true, .05); return; } }
   const out = clamp(3.1 - bd * .1, .75, 2.5), dx = b.x - gx, dz = b.z, L = hyp(dx, dz) || 1; go(p, gx + dx / L * out, clamp(dz / L * out * 1.08, -1.35, 1.35), false, .06); p.ix *= 1.1;
@@ -556,7 +580,7 @@ function contest(S, dt) {
       if (b.fx === 1) { if (d < .55 && b.y < 1.9 && p.team !== b.lteam) { act(p, A.FALL, p.h); p.vx = b.vx * .22; p.vz = b.vz * .22; m.skseq++; } continue; } if (b.fx === 2) continue;
       if (p.hum >= 0 && S.h[p.hum].buf && d < 1.0 && b.y < 2.15) { const h = S.h[p.hum]; b.recv = -1; startKick(S, i, h.buf, h.bufP, h.mx, h.mz); p.at = p.act === A.HEAD ? .02 : .05; h.buf = 0; return; }
       if (p.hum < 0 && !p.gk && !p.act && b.y > 1.15 && b.y < 2.05 && d < .7 && hyp(adir(p.team) * S.hl - p.x, p.z) < 7 && rnd(S) < .1) { startKick(S, i, A.SHOT, .4, adir(p.team), rnd(S) - .5); return; }
-      const reach = i === b.recv ? b.kt === A.THROW || aid ? .95 : .78 : cut ? rd < 1.7 ? .3 : p.hum >= 0 ? .55 : [.34, .42, .5][cfg.diff] : sp > 15 ? .4 : .62; if (d < reach && b.y < 1.3 && d < bd) { bd = d; best = i; }
+      const reach = i === b.recv ? b.kt === A.THROW || aid ? .95 : .78 : cut ? rd < 1.7 ? .3 : p.hum >= 0 ? .55 : [.34, .42, .5][cfg.diff] : sp > 15 ? b.kt === A.SHOT && p.hum < 0 && b.last >= 0 && P[b.last].hum >= 0 ? [.24, .29, .35][cfg.diff] : .4 : .62; if (d < reach && b.y < 1.3 && d < bd) { bd = d; best = i; }
     }
     if (best >= 0) { const p = P[best]; if (sp < 15 || (best === b.recv && sp < 21)) { gain(S, best, false); } else { const k = .3; b.vx = -b.vx * k + p.vx; b.vz = -b.vz * k + (rnd(S) - .5) * 5; b.vy = 1.5 + rnd(S) * 2; b.last = best; b.lteam = p.team; b.ft = 0; b.kt = 0; b.recv = -1; m.bseq++; } }
     return;
@@ -606,10 +630,11 @@ export function step(S, inputs) {
   S.ch = [-1, -1]; S.pr = [-1, -1]; const bt = [1e9, 1e9], bp = [1e9, 1e9], hn = [9, 9];
   P.forEach((p, i) => { const e = hyp(p.x - b.x, p.z - b.z); if (p.hum >= 0) { hn[p.team] = min(hn[p.team], e); return; } if (p.gk || busy(p)) return; if (b.own < 0) { const t = intercept(S, p, 5.8)[2]; if (t < bt[p.team]) { bt[p.team] = t; S.ch[p.team] = i; } } const g = e + ((p.x - b.x) * adir(p.team) > 0 ? 2 : 0); if (g < bp[p.team]) { bp[p.team] = g; S.pr[p.team] = i; } });
   for (let t = 0; t < 2; t++) if (hn[t] < 1.8) { S.ch[t] = -1; if (S.nf > 2 && (b.own < 0 || b.ownT < 3)) S.pr[t] = -1; } // คนประกบอยู่แล้วบอทไม่แย่งซีน เว้นแต่ปล่อยให้ถือบอลเกิน 3 วิ
+  S.rn = null; for (const h of S.h) if (h.on && h.pc > 0 && h.pk === A.THRU && b.own === h.pl && b.own >= 0) S.rn = thruAim(S, h.pl, h.mx, h.mz, passPw(h.pc));
   S.cv = [-1, -1]; for (let t = 0; t < 2; t++) { const g = -adir(t) * S.hl; if (hyp(g - b.x, b.z) > 17) continue; let bd = 1e9; P.forEach((p, i) => { if (p.team !== t || p.gk || p.hum >= 0 || busy(p) || i === S.pr[t]) return; const e = hyp(p.x - lerp(b.x, g, .35), p.z - b.z * .65); if (e < bd) { bd = e; S.cv[t] = i; } }); }
   if (m.phase === 0) { if (m.pt >= 0) { m.phase = 1; m.whi++; } }
   else if (m.phase === 1) { m.time -= dt; m.be0 = min(1, m.be0 + dt * .005); m.be1 = min(1, m.be1 + dt * .005); if (m.time <= 0 && !(b.own < 0 && b.kt === A.SHOT && b.ft < 1)) { if (m.s0 === m.s1 && cfg.gold) { m.gold = 1; m.time = 0; } else { m.phase = 4; m.pt = 0; m.whi++; const w = m.s0 > m.s1 ? 0 : m.s1 > m.s0 ? 1 : -1; P.forEach(p => act(p, p.team === w ? A.CELEB : A.SAD, p.h, rnd(S))); } } }
-  else if (m.phase === 2 && m.pt > 6.2) { if (m.gold || (m.time <= 0 && m.s0 !== m.s1)) { m.phase = 4; m.pt = 0; } else kickoff(S, m.kt, 1.2); }
+  else if (m.phase === 2 && (m.pt > (cfg.rp === 0 ? 2.2 : 6.2) || S.h.some(h => h.on) && S.h.every(h => !h.on || h.sk))) { if (m.gold || (m.time <= 0 && m.s0 !== m.s1)) { m.phase = 4; m.pt = 0; } else kickoff(S, m.kt, 1.2); }
   else if (m.phase === 3) {
     const t = P[m.tk], d = adir(t.team), hold = m.ot === 3 && t.gk, sx = hold ? -d * (S.hl - 1.6) : m.ox - (m.ot === 2 ? Math.sign(m.ox) * -.3 : 0), sz = hold ? 0 : m.oz + Math.sign(m.oz) * .38;
     if (m.pt > .55) { b.x = m.ox; b.z = m.oz; b.y = BR; b.vx = b.vy = b.vz = 0; b.fx = 0; }
