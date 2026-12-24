@@ -101,7 +101,7 @@ export class Arena {
       for (let i = -2; i <= 2; i++) { const x = i * hl * .95 + (i ? 0 : 0); box(1.7, 1.2, pz * 2 + 2.4, x, 12.4, 0, con, 1); for (const s of [-1, 1]) box(1.5, 12, 1.5, x, 6, s * pz, pm); }
     }
     if (v.sky === 'dusk') { // ไฟราวรอบสนาม
-      const P2 = [], n = 13; for (const s of [-1, 1]) { const z = s * (bz + back - .9); for (let k = 0; k <= 4; k++) box(.09, 5.8, .09, -bx + k * bx / 2, 2.9, z, steel); for (let k = 0; k < 4; k++) for (let i = 0; i < n; i++) { const u = i / n; P2.push([-bx + (k + u) * bx / 2, 5.7 - 4 * .75 * u * (1 - u), z]); } } const bl = new T.InstancedMesh(new T.SphereGeometry(.085, 8, 6), new T.MeshBasicMaterial({ color: new T.Color(5, 3.1, 1.3) }), P2.length), M4 = new T.Matrix4(); P2.forEach((q, i) => bl.setMatrixAt(i, M4.makeTranslation(...q))); g.add(bl);
+      const P2 = [], n = 13; for (const s of [-1, 1]) { const z = s * (bz + back - .9); for (let k = 0; k <= 4; k++) box(.09, 5.8, .09, -bx + k * bx / 2, 2.9, z, steel); for (let k = 0; k < 4; k++) for (let i = 0; i < n; i++) { const u = i / n; P2.push([-bx + (k + u) * bx / 2, 5.7 - 4 * .75 * u * (1 - u), z]); } } const M4 = new T.Matrix4(), bg = new T.SphereGeometry(.085, 8, 6), bm = new T.MeshBasicMaterial({ color: new T.Color(5, 3.1, 1.3) }); for (const s of [-1, 1]) { const L = P2.filter(q => q[2] * s > 0), bl = new T.InstancedMesh(bg, bm, L.length); L.forEach((q, i) => bl.setMatrixAt(i, M4.makeTranslation(...q))); bl.userData.z = s; g.add(bl); }
     }
     if (v.base === 'neon') for (const s of [-1, 1]) { // แท่งไฟนีออนที่ผนังกับขอบป้าย
       const c2 = [new T.Color(.25, 2.6, 3.2), new T.Color(3.2, .4, 1.7)], mt = c2.map(c => new T.MeshBasicMaterial({ color: c })); for (let i = -7; i <= 7; i++) box(.14, i % 2 ? 5 : 8, .14, i * hl * .19, i % 2 ? 7.4 : 8.6, s * (bz + 12.6), mt[i < 0 ? 0 : 1]); for (const d of [0, 1]) { const b = box(bx, .05, .1, (d ? .5 : -.5) * bx, .86, s * bz, mt[d]); b.layers.enable(1); const e = box(.1, .05, bz, (d ? 1 : -1) * bx, .86, s * bz * .5, mt[d]); e.layers.enable(1); }
@@ -126,7 +126,19 @@ export class Arena {
       const face = (nu, nv, f) => { const p = [], u = [], ix = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const v = f(i / nu, j / nv); p.push(...v); u.push(i * 1.0, j * 1.0); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; ix.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1); } const ge = new T.BufferGeometry(); ge.setAttribute('position', new T.Float32BufferAttribute(p, 3)); ge.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); ge.setIndex(ix); ge.computeVertexNormals(); const m = new T.Mesh(ge, mat); m.layers.enable(1); g.add(m); this.nets.push({ m, base: new Float32Array(p), s, v: new Float32Array(p.length), d: new Float32Array(p.length) }); };
       const dep = v => GD * (.62 + .38 * (1 - v)); face(24, 16, (u, v) => [s * (hl + dep(v)), v * GH, -GW + u * GW * 2]); face(24, 6, (u, v) => [s * (hl + .05 + v * dep(1)), GH, -GW + u * GW * 2]); for (const z of [-1, 1]) face(8, 16, (u, v) => [s * (hl + .05 + u * dep(v)), v * GH, z * GW]);
     }
+    this.sort(hl, hw);
   }
+  // กล้องอยู่นอกสนามด้านไหน ของที่กั้นระหว่างกล้องกับสนามด้านนั้นต้องหายไป (อัฒจันทร์ ป้าย จอยักษ์ เสาไฟ รั้ว)
+  sort(hl, hw) {
+    const B = new T.Box3(), S = new T.Sphere(); this.edge = []; this.g.updateMatrixWorld(true); const nets = new Set(this.nets.map(n => n.m));
+    for (const o of this.g.children) {
+      if (o === this.floor || nets.has(o) || this.roof?.includes(o)) continue; let x0, x1, z0, z1;
+      if (o.userData.z) { this.edge.push([o, 'z', o.userData.z, hw + 1]); continue; } if (o.isInstancedMesh) { S.copy(o.boundingSphere || (o.computeBoundingSphere(), o.boundingSphere)); const w = S.radius; if (w > hl) continue; x0 = S.center.x - .1; x1 = S.center.x + .1; z0 = S.center.z - .1; z1 = S.center.z + .1; if (Math.abs(S.center.z) > hw) { z0 = Math.min(z0, Math.sign(S.center.z) * hw); z1 = Math.max(z1, Math.sign(S.center.z) * hw); } else { x0 = Math.min(x0, Math.sign(S.center.x) * hl); x1 = Math.max(x1, Math.sign(S.center.x) * hl); } }
+      else { B.setFromObject(o); if (B.isEmpty()) continue; x0 = B.min.x; x1 = B.max.x; z0 = B.min.z; z1 = B.max.z; }
+      const e = z0 > hw - .2 ? ['z', 1, z0] : z1 < .2 - hw ? ['z', -1, -z1] : x0 > hl - .2 && x1 - x0 < 4 ? ['x', 1, x0] : x1 < .2 - hl && x1 - x0 < 4 ? ['x', -1, -x1] : null; if (e) this.edge.push([o, ...e]);
+    }
+  }
+  clear(c, on) { for (const [o, k, s, e] of this.edge) o.visible = !on || c[k] * s < e - .25; }
   netHit(b) { for (const n of this.nets) { if (n.s !== Math.sign(b.x)) continue; const p = n.base; for (let i = 0; i < p.length; i += 3) { const dx = p[i] - b.x, dy = p[i + 1] - b.y, dz = p[i + 2] - b.z, k = Math.exp(-(dx * dx + dy * dy + dz * dz) * 3.2); n.v[i] += b.vx * k * .42; n.v[i + 1] += b.vy * k * .25; n.v[i + 2] += b.vz * k * .3; } n.live = 2.2; } }
   score(S) { const g = this.scr.getContext('2d'), m = S.m, [k0, k1] = this.kt; g.fillStyle = this.v.led[0]; g.fillRect(0, 0, 512, 224); g.textAlign = 'center'; g.textBaseline = 'middle'; [[k0, 0, m.s0], [k1, 342, m.s1]].forEach(([k, x, n]) => { g.fillStyle = k.c; g.fillRect(x, 0, 170, 224); g.fillStyle = k.ci; g.fillRect(x, 160, 170, 2); g.font = `700 134px ${FONT}`; g.fillText(n, x + 85, 90); g.font = `700 32px ${FONT}`; g.fillText(k.n, x + 85, 194, 158); }); g.fillStyle = '#fff'; const t = Math.max(0, Math.ceil(m.time)); g.font = `700 62px ${FONT}`; g.fillText(m.gold ? 'ทอง' : t > 5999 ? 'VS' : `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`, 256, 104); g.font = `700 24px ${FONT}`; g.fillText('โต๊ะเล็กเดือด', 256, 178); this.scrT.needsUpdate = true; }
   update(dt) {

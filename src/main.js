@@ -1,16 +1,16 @@
-import { newState, step, packNet, unpackNet, unpack, setHumanOn, DT, BT, A, angd, MAXH } from './sim.js';
+import { newState, step, packNet, unpackNet, unpack, setHumanOn, DT, BT, A, angd, MAXH, passPw } from './sim.js';
 import { View, TEAM, ULTS, setTeams } from './view.js';
 import { KITS, VENUES, BALLS, kitsOf, pickKit, ballThumb } from './looks.js';
 import { kitThumb } from './paint.js';
 import { courtThumb } from './arena.js';
 import { Net, canNet, preNet } from './net.js';
 import { sfx, unlock, mute } from './audio.js';
-export const VER = '0.4.1', DATE = '2026-12-23';
+export const VER = '0.5.0', DATE = '2026-12-24';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], LS = 'toelek';
 const save = JSON.parse((() => { try { return localStorage.getItem(LS); } catch { return null; } })() || '{}');
 if (!save.v && save.opt?.gk === 1) save.opt.gk = 2; // รุ่นเก่ามีแค่ มี/ไม่มีโกล
-const opt = { size: 3, out: 0, gk: 2, diff: 1, dur: 180, kit: [0, 1], court: 0, ball: 0, ...save.opt }, meInfo = { name: save.name || '', ult: save.ult || 1 };
-const CAMS = ['ปกติ', 'ใกล้', 'มุมสูง', 'หลังนักเตะ']; let mt = !!save.mt, cam = CAMS[save.cam] ? save.cam : 0; const store = () => { try { localStorage.setItem(LS, JSON.stringify({ v: 2, mt, rn, cam, opt, name: meInfo.name, ult: meInfo.ult })); } catch { /* โหมดส่วนตัว */ } };
+const opt = { size: 3, out: 0, gk: 2, diff: 1, dur: 180, ul: 1, kit: [0, 1], court: 0, ball: 0, ...save.opt }, meInfo = { name: save.name || '', ult: save.ult || 1 };
+const CAMS = ['ปกติ', 'ใกล้', 'มุมสูง', 'หลังนักเตะ']; let mt = !!save.mt, au = save.au !== 0, gh = 0, cam = CAMS[save.cam] ? save.cam : 0; const store = () => { try { localStorage.setItem(LS, JSON.stringify({ v: 2, mt, rn, au: +au, cam, opt, name: meInfo.name, ult: meInfo.ult })); } catch { /* โหมดส่วนตัว */ } };
 const ui = { menu: true, replay: false };
 let V, S, names = [], me = 0, mode = 'menu', net = null, lobby = null, acc = 0, last = 0, seq = 0, hist = [], sndT = 0, running = true, cfg = null, endAt = 0;
 const queues = new Map(); // slot → {q:[{s,mx,mz,b}], ack}
@@ -21,7 +21,7 @@ const KB = { SHOOT: ['Digit1', 'Numpad1', 'KeyJ'], PASS: ['Digit2', 'Numpad2', '
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], GAMEK = new Set(['KeyZ', ...MOVE, ...Object.values(KB).flat()]), kbd = v => document.body.classList.toggle('kb', v);
 function read() {
   let x = inp.x, y = inp.y, b = inp.b | (inp.spr ? BT.SPRINT : 0); const k = c => keys.has(c); if (k('KeyA') || k('ArrowLeft')) x -= 1; if (k('KeyD') || k('ArrowRight')) x += 1; if (k('KeyW') || k('ArrowUp')) y += 1; if (k('KeyS') || k('ArrowDown')) y -= 1; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } if (k('KeyZ')) { x *= .42; y *= .42; }
-  for (const n in KB) if (KB[n].some(k)) b |= BT[n];
+  for (const n in KB) if (KB[n].some(k)) b |= BT[n]; if (au) b |= BT.AUTO;
   const sd = V.sd, u = V.cm === 3 ? y : x, v = V.cm === 3 ? x : -y; return { mx: Math.round(u * sd * 100) / 100, mz: Math.round(v * sd * 100) / 100, b }; // มุมหลังนักเตะ: ดันขึ้น = วิ่งเข้าหาประตู
 }
 const lit = () => { for (const b of $$('.act')) b.classList.toggle('kd', KB[b.dataset.b].some(c => keys.has(c))); for (const e of $$('#keys i')) e.classList.toggle('kd', e.dataset.k.split(' ').some(c => keys.has(c))); };
@@ -50,7 +50,7 @@ function begin(c, slot, nm) {
 }
 const look = (o = lobby?.opt || opt) => ({ kit: [...(o.kit || [0, 1])], court: o.court, ball: o.ball }), paintUI = () => { const r = document.documentElement.style; TEAM.forEach((t, i) => { r.setProperty('--t' + i, t.c); r.setProperty(`--t${i}i`, t.ci); $('#n' + i).textContent = t.n; }); };
 let warmed = false; function attract() { mode = 'menu'; ui.menu = true; begin({ size: warmed ? 3 : 1, gk: 0, out: false, dur: 1e5, diff: 2, gold: false, seed: 1 + Math.random() * 8e6 | 0, slots: [], ...look() }, 0, []); V.cut = true; }
-const mkCfg = slots => ({ size: opt.size, gk: +opt.gk, out: !!opt.out, dur: opt.dur, diff: opt.diff, gold: true, seed: 1 + Math.random() * 8e6 | 0, slots, ...look() });
+const mkCfg = slots => ({ size: opt.size, gk: +opt.gk, out: !!opt.out, dur: opt.dur, diff: opt.diff, ul: +opt.ul, gold: true, seed: 1 + Math.random() * 8e6 | 0, slots, ...look() });
 function play(m) { mode = m; ui.menu = false; ui.look = null; show(null); document.body.classList.add('play'); fs(); }
 function fs() { if (matchMedia('(pointer:coarse)').matches && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }
 function solo() { const n = [{ name: meInfo.name || 'ฉัน', team: 0, ult: meInfo.ult }]; begin(mkCfg(n.map(x => ({ team: x.team, ult: x.ult }))), 0, n); play('solo'); }
@@ -112,7 +112,9 @@ function banner(a, b, c) { const m = $('#msg'); $('#m1').textContent = a; $('#m2
 function hudUpdate(dt) {
   if (mode === 'menu') return; const m = S.m, h = S.h[me], p = h.pl >= 0 ? S.p[h.pl] : null, b = S.b; if (msgT > 0 && (msgT -= dt) <= 0) $('#msg').className = '';
   set('s0', m.s0, v => $('#s0').textContent = v); set('s1', m.s1, v => $('#s1').textContent = v); const t = Math.max(0, Math.ceil(m.time)); set('t', m.gold ? 'ทอง' : `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`, v => $('#clk').textContent = v); set('hot', !m.gold && t <= 15, v => $('#clk').classList.toggle('hot', v));
-  const opp = b.own >= 0 && p && S.p[b.own].team !== p.team; set('opp', opp ? 1 : 0, v => { $('#bS b').textContent = v ? 'สไลด์' : 'ยิง'; $('#bP b').textContent = v ? 'แย่ง' : 'เลียด'; $('#bL b').textContent = v ? 'สลับตัว' : 'โด่ง'; $('#bK b').textContent = v ? 'แย่ง' : 'ล็อกหลบ'; });
+  const opp = b.own >= 0 && p && S.p[b.own].team !== p.team, gkb = p && p.gk && b.own === h.pl && m.phase === 1;
+  set('opp', gkb ? 2 : opp ? 1 : 0, v => { [['#bS', 'ยิง', 'สไลด์', 'เตะยาว'], ['#bP', 'เลียด', 'แย่ง', 'เลียด'], ['#bL', 'โด่ง', 'สลับตัว', 'โด่ง'], ['#bK', 'ล็อกหลบ', 'แย่ง', '']].forEach(([q, ...t]) => { $(q + ' b').textContent = t[v]; }); $('#bK').hidden = v === 2; if (v === 2 && gh < 3) { gh++; banner('โกลได้บอล', 'ดันจอยเลือกคนรับ แล้วกดส่ง', 'nm'); } });
+  set('pp', h.pc > 0 ? (h.pk === A.LOB ? 'L' : 'P') + passPw(h.pc).toFixed(2) : '', v => { $('#bP').style.setProperty('--p', v[0] === 'P' ? v.slice(1) : 0); $('#bL').style.setProperty('--p', v[0] === 'L' ? v.slice(1) : 0); }); set('tr', p && p.tr ? 1 : 0, v => document.body.classList.toggle('tired', !!v)); set('ul', S.cfg.ul !== 0, v => { $('#bU').hidden = !v; });
   set('chg', Math.min(1, h.chg / .7).toFixed(2), v => { $('#bS').style.setProperty('--p', v); $('#bS').classList.toggle('over', v > .9); }); set('en', h.en.toFixed(2), v => $('#bU').style.setProperty('--p', v)); set('rdy', h.en >= 1, v => { $('#bU').classList.toggle('rdy', v); if (v) sfx.ready(); }); set('st', p ? p.st.toFixed(2) : 1, v => { $('#st i').style.transform = `scaleX(${v})`; jb.style.setProperty('--e', v); }); set('rep', ui.replay, v => $('#rep').hidden = !v);
   set('ph', m.phase + ':' + m.gseq, () => { if (m.phase === 2) { const q = names.find(n => n && n.pl === m.scorer), nm = V.pp[m.scorer]?.name || ''; const tm = m.kt ? 0 : 1; banner('ประตู!', `${q ? q.name : nm} · ${TEAM[tm].n}`, 'goal'); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([60, 40, 120]); } else if (m.phase === 3) banner(['', 'เตะเข้า', 'เตะมุม', S.cfg.gk ? 'โกลเปิดเกม' : 'เตะจากประตู'][m.ot], 'ได้บอล: ' + TEAM[m.tt].n); else if (m.phase === 4) { endAt = 2.4; banner('หมดเวลา', m.s0 === m.s1 ? 'เสมอ' : TEAM[m.s0 > m.s1 ? 0 : 1].n + ' ชนะ', 'goal'); } });
   set('cine', m.phase === 2 || m.phase === 4, v => $('#hud').classList.toggle('cine', v)); set('gold', m.gold, v => { if (v) banner('ประตูทอง', 'ใครยิงได้ก่อน ชนะเลย', 'goal'); }); set('gsq', m.gsq, v => { if (v) banner('รับอยู่!', 'โกลหยุดท่าไม้ตาย', 'u4'); }); set('us', m.useq, v => { if (v) banner(ULTS[m.uk]?.n || '', V.pp[m.up]?.name || '', 'u' + m.uk); });
@@ -124,9 +126,11 @@ function hudUpdate(dt) {
 // ---------- เมนู ----------
 function show(id) { for (const e of $$('.scr')) e.hidden = e.id !== id; $('#menu').hidden = !id; if (id === 'setup') { drawOpts('#sOpt'); drawBar(); soon(); } else if (id === 'join') drawUlt(); for (const n of $$('.nm')) n.value = meInfo.name; }
 let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.className = 'on'; clearTimeout(tt); tt = setTimeout(() => e.className = '', 3800); } const busy = t => { $('#busy').hidden = !t; $('#busyT').textContent = t || ''; };
-const ROW = [['size', 'ฝั่งละ', [[1, '1 คน'], [2, '2 คน'], [3, '3 คน'], [5, '5 คน']]], ['out', 'บอลออก', [[0, 'ไม่มีออก'], [1, 'มีออก']]], ['gk', 'โกล', [[0, 'ไม่มี'], [1, 'มือใหม่'], [2, 'เก่ง'], [3, 'เทพ']]], ['diff', 'บอท', [[0, 'ง่าย'], [1, 'กลาง'], [2, 'โหด']]], ['dur', 'เวลา', [[120, '2 นาที'], [180, '3 นาที'], [300, '5 นาที']]]];
-function drawOpts(q, ro) { const o = ro || opt, e = $(q); e.replaceChildren(...ROW.map(([k, n, v]) => { const d = document.createElement('div'); d.className = 'row'; const l = document.createElement('span'); l.textContent = n; const s = document.createElement('div'); s.className = 'seg'; for (const [x, t] of v) { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', +o[k] === x); b.disabled = !!ro; b.onclick = () => { opt[k] = x; store(); sfx.ui(); drawOpts(q); if (lobby?.host) cast(); else soon(); }; s.append(b); } d.append(l, s); return d; })); drawUlt(); }
-function drawUlt() { for (const e of $$('.ults')) e.replaceChildren(...[1, 2, 3, 4].map(i => { const b = document.createElement('button'), n = document.createElement('b'), d = document.createElement('small'); n.textContent = ULTS[i].n; d.textContent = ULTS[i].d; b.append(n, d); b.style.setProperty('--c', ULTS[i].c); b.setAttribute('aria-pressed', meInfo.ult === i); b.onclick = () => { meInfo.ult = i; store(); sfx.ui(); drawUlt(); if (lobby) { if (lobby.host) { lobby.slots[0].ult = i; cast(); } else net.send(net.h, { t: 'set', ult: i }); } }; return b; })); }
+const ROW = [['size', 'ฝั่งละ', [[1, '1 คน'], [2, '2 คน'], [3, '3 คน'], [5, '5 คน']]], ['out', 'บอลออก', [[0, 'ไม่มีออก'], [1, 'มีออก']]], ['gk', 'โกล', [[0, 'ไม่มี'], [1, 'มือใหม่'], [2, 'เก่ง'], [3, 'เทพ']]], ['diff', 'บอท', [[0, 'ง่าย'], [1, 'กลาง'], [2, 'โหด']]], ['ul', 'ไม้ตาย', [[1, 'มี'], [0, 'ปิด']]], ['dur', 'เวลา', [[120, '2 นาที'], [180, '3 นาที'], [300, '5 นาที']]]];
+function drawOpts(q, ro) { const o = ro || opt, e = $(q); e.replaceChildren(...ROW.map(([k, n, v]) => { const d = document.createElement('div'); d.className = 'row'; const l = document.createElement('span'); l.textContent = n; const s = document.createElement('div'); s.className = 'seg'; for (const [x, t] of v) { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', +(o[k] ?? 1) === x); b.disabled = !!ro; b.onclick = () => { opt[k] = x; store(); sfx.ui(); drawOpts(q); if (lobby?.host) cast(); else soon(); }; s.append(b); } d.append(l, s); return d; }), autoRow(() => drawOpts(q, ro))); drawUlt(); }
+// ของใครของมัน ไม่ใช่กติกาห้อง: ตอนรับให้เกมสลับตัวให้ หรือกดสลับเอง
+function autoRow(redraw) { const d = document.createElement('div'), l = document.createElement('span'), s = document.createElement('div'); d.className = 'row'; l.textContent = 'สลับตัว'; s.className = 'seg'; for (const [x, t] of [[true, 'อัตโนมัติ'], [false, 'กดเอง']]) { const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', au === x); b.onclick = () => { au = x; store(); sfx.ui(); redraw(); }; s.append(b); } d.append(l, s); return d; }
+function drawUlt() { const uo = lobby && !lobby.host ? lobby.opt : opt, off = !!uo && +(uo.ul ?? 1) === 0; for (const e of $$('.ults')) { e.hidden = off; const t = e.previousElementSibling; if (t?.tagName === 'H2') t.hidden = off; } for (const e of $$('.ults')) e.replaceChildren(...[1, 2, 3, 4].map(i => { const b = document.createElement('button'), n = document.createElement('b'), d = document.createElement('small'); n.textContent = ULTS[i].n; d.textContent = ULTS[i].d; b.append(n, d); b.style.setProperty('--c', ULTS[i].c); b.setAttribute('aria-pressed', meInfo.ult === i); b.onclick = () => { meInfo.ult = i; store(); sfx.ui(); drawUlt(); if (lobby) { if (lobby.host) { lobby.slots[0].ult = i; cast(); } else net.send(net.h, { t: 'set', ult: i }); } }; return b; })); }
 // ---------- เลือกชุด สนาม ลูกบอล ----------
 const pics = new Map(), pic = (k, i) => { const key = k + i; if (!pics.has(key)) pics.set(key, (k === 'kit' ? kitThumb(KITS[i], 132, 150) : k === 'court' ? courtThumb(VENUES[i], 248) : ballThumb(BALLS[i], 120)).toDataURL()); return pics.get(key); };
 const curLook = () => look(lobby && !lobby.host ? lobby.opt : opt), myTeam = () => lobby?.slots[lobby.you]?.team || 0, idx = (L, i) => L[i] ? i : 0; let tab = 'me';
@@ -161,8 +165,8 @@ on('#quit', () => { pause = true; $('#pause').hidden = false; drawLive(); }); on
 function help() { $('#help').hidden = false; $('#help .hb').scrollTop = 0; }
 // ปรับระดับโกลกับบอทได้ระหว่างแมตช์ (เฉพาะเล่นกับบอท)
 function drawLive() {
-  const e = $('#pOpt'); if (mode !== 'solo') { e.replaceChildren(); return; }
-  e.replaceChildren(...ROW.filter(([k]) => k === 'diff' || k === 'gk' && S.cfg.gk).map(([k, n, v]) => { const d = document.createElement('div'), l = document.createElement('span'), s = document.createElement('div'); d.className = 'row'; l.textContent = n; s.className = 'seg'; for (const [x, t] of v) { if (k === 'gk' && !x) continue; const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', +S.cfg[k] === x); b.onclick = () => { S.cfg[k] = opt[k] = x; store(); sfx.ui(); drawLive(); }; s.append(b); } d.append(l, s); return d; }));
+  const e = $('#pOpt'); if (mode !== 'solo') { e.replaceChildren(autoRow(drawLive)); return; }
+  e.replaceChildren(autoRow(drawLive), ...ROW.filter(([k]) => k === 'diff' || k === 'ul' || k === 'gk' && S.cfg.gk).map(([k, n, v]) => { const d = document.createElement('div'), l = document.createElement('span'), s = document.createElement('div'); d.className = 'row'; l.textContent = n; s.className = 'seg'; for (const [x, t] of v) { if (k === 'gk' && !x) continue; const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', +(S.cfg[k] ?? 1) === x); b.onclick = () => { S.cfg[k] = opt[k] = x; store(); sfx.ui(); drawLive(); }; s.append(b); } d.append(l, s); return d; }));
 }
 let ct; function setCam(n, quiet) { const o = V.cm | 0; cam = V.cm = (n + CAMS.length) % CAMS.length; if (quiet) return; if (o === 3 || cam === 3 || pause) V.cut = true; store(); sfx.ui(); const e = $('#cn'); e.textContent = 'มุมกล้อง: ' + CAMS[cam]; e.className = 'on'; clearTimeout(ct); ct = setTimeout(() => e.className = '', 1500); }
 $('#cam').addEventListener('pointerdown', e => { e.preventDefault(); unlock(); setCam(cam + 1); }); $('#cam').addEventListener('click', e => { if (!e.detail) setCam(cam + 1); $('#cam').blur(); }); // pointerdown: กดได้แม้นิ้วซ้ายดันจอยค้างอยู่
