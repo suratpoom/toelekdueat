@@ -1,5 +1,5 @@
 // ออนไลน์แบบเครื่องต่อเครื่อง (WebRTC): คนเปิดห้อง = เซิร์ฟเวอร์ · ใช้ตัวกลางฟรีแค่ตอนจับคู่ด้วยรหัสห้อง
-const PJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', PRE = 'toelekdueat-v70-', LAG = +(new URLSearchParams(location.search).get('lag') || 0);
+const PJS = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', PRE = 'toelekdueat-v80-', LAG = +(new URLSearchParams(location.search).get('lag') || 0);
 export const canNet = () => typeof RTCPeerConnection !== 'undefined' && !(window.claude && window.claude.use);
 const later = f => LAG ? setTimeout(f, LAG * (.8 + Math.random() * .4)) : f();
 let lib; const load = () => lib ??= window.Peer ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = PJS; s.onload = ok; s.onerror = () => { lib = null; no(new Error('โหลดตัวเชื่อมต่อไม่ได้ เช็คเน็ตแล้วลองใหม่')); }; document.head.append(s); });
