@@ -1,4 +1,4 @@
-import { newState, step, packNet, unpackNet, unpack, setHumanOn, DT, BT, A, angd, MAXH, passPw, shotPw, CALLT } from './sim.js';
+import { newState, step, packNet, unpackNet, unpack, setHumanOn, DT, BT, A, angd, MAXH, passPw, shotPw, CALLT, ST } from './sim.js';
 import { View, TEAM, ULTS, setTeams, nickOf, numOf } from './view.js';
 import { KITS, VENUES, BALLS, kitsOf, pickKit, ballThumb, PARTS, cleanLook, cleanTeam, cleanTxt } from './looks.js';
 import { castAt, castIdx } from './player.js';
@@ -6,25 +6,27 @@ import { kitThumb } from './paint.js';
 import { loadReal } from './real.js';
 import { courtThumb } from './arena.js';
 import { Net, canNet, preNet } from './net.js';
+import { NetBall } from './netball.js';
 import { sfx, unlock, mute } from './audio.js';
-export const VER = '0.11.1', DATE = '2026-12-26';
+export const VER = '1.1.0', DATE = '2026-12-26';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], LS = 'toelek';
 const save = JSON.parse((() => { try { return localStorage.getItem(LS); } catch { return null; } })() || '{}');
 if (save.v < 3 || !save.v) { delete save.cam; if (save.opt) delete save.opt.sp; } /* v0.9.0: ความเร็วมี 5 ระดับ และกล้องเริ่มที่มุมกว้าง */ if (!save.v && save.opt?.gk === 1) save.opt.gk = 2; // รุ่นเก่ามีแค่ มี/ไม่มีโกล
 const opt = { size: 3, out: 0, gk: 2, diff: 1, dur: 180, sp: 2, ul: 1, rp: 1, kit: [0, 1], court: 0, ball: 0, ...save.opt }, meInfo = { name: save.name || '', ult: save.ult || 1, look: cleanLook(save.look) };
-const CAMS = ['กว้าง', 'ปกติ', 'ใกล้', 'มุมสูง', 'หลังนักเตะ'], CAMV = [4, 0, 1, 2, 3]; let mt = !!save.mt, au = save.au !== 0, gfx = save.gfx === 1 ? 1 : 0, gh = 0, cam = CAMS[save.cam] ? save.cam : 0; const store = () => { try { localStorage.setItem(LS, JSON.stringify({ v: 3, mt, rn, au: +au, gfx, cam, opt, name: meInfo.name, ult: meInfo.ult, look: meInfo.look })); } catch { /* โหมดส่วนตัว */ } };
+const CAMS = ['กว้าง', 'ปกติ', 'ใกล้', 'มุมสูง', 'หลังนักเตะ', 'สตรีท'], CAMV = [4, 0, 1, 2, 3, 5]; let mt = !!save.mt, au = save.au !== 0, gfx = save.gfx === 1 ? 1 : 0, gh = 0, cam = CAMS[save.cam] ? save.cam : 0; const store = () => { try { localStorage.setItem(LS, JSON.stringify({ v: 3, mt, rn, au: +au, gfx, cam, opt, name: meInfo.name, ult: meInfo.ult, look: meInfo.look })); } catch { /* โหมดส่วนตัว */ } };
 const ui = { menu: true, replay: false };
 let V, S, names = [], me = 0, mode = 'menu', net = null, lobby = null, acc = 0, last = 0, seq = 0, hist = [], sndT = 0, running = true, cfg = null, endAt = 0;
 const queues = new Map(); // slot → {q:[{s,mx,mz,b}], ack}
 
 // ---------- ปุ่มและจอย ----------
 const inp = { x: 0, y: 0, b: 0, spr: 0 }, keys = new Set();
-const KB = { SHOOT: ['Digit1', 'Numpad1', 'KeyJ'], PASS: ['Digit2', 'Numpad2', 'KeyK'], LOB: ['Digit3', 'Numpad3', 'KeyL'], SKILL: ['Digit4', 'Numpad4', 'KeyI', 'Space'], ULT: ['Digit5', 'Numpad5', 'KeyU'], THRU: ['Digit6', 'Numpad6', 'KeyE', 'KeyO'], CALL: ['Digit7', 'Numpad7', 'KeyQ'], SPRINT: ['ShiftLeft', 'ShiftRight'] }; // เลขเรียงตามปุ่มบนจอ
+const KB = { SHOOT: ['Digit1', 'Numpad1', 'KeyJ'], PASS: ['Digit2', 'Numpad2', 'KeyK'], LOB: ['Digit3', 'Numpad3', 'KeyL'], SKILL: ['Digit4', 'Numpad4', 'KeyI', 'Space'], ULT: ['Digit5', 'Numpad5', 'KeyU'], THRU: ['Digit6', 'Numpad6', 'KeyE', 'KeyO'], CALL: ['Digit7', 'Numpad7', 'KeyQ'], FLICK: ['Digit8', 'Numpad8', 'KeyR'], PANNA: ['Digit9', 'Numpad9', 'KeyF'], SPRINT: ['ShiftLeft', 'ShiftRight'] }; // เลขเรียงตามปุ่มบนจอ
 const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], GAMEK = new Set(['KeyZ', ...MOVE, ...Object.values(KB).flat()]), kbd = v => document.body.classList.toggle('kb', v);
+const pulse = new Map(); // ปุ่มที่กดแบบปัด: ส่งสัญญาณสั้น ๆ 3 จังหวะ
 let skN = 0; // กดข้ามไฮไลต์: ปล่อยทุกปุ่มก่อนนิดหนึ่งแล้วกดให้
 function read() {
   let x = inp.x, y = inp.y, b = inp.b | (inp.spr ? BT.SPRINT : 0); const k = c => keys.has(c); if (k('KeyA') || k('ArrowLeft')) x -= 1; if (k('KeyD') || k('ArrowRight')) x += 1; if (k('KeyW') || k('ArrowUp')) y += 1; if (k('KeyS') || k('ArrowDown')) y -= 1; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } if (k('KeyZ')) { x *= .42; y *= .42; }
-  for (const n in KB) if (KB[n].some(k)) b |= BT[n]; if (au) b |= BT.AUTO; if (skN > 0) { skN--; b = skN > 1 ? b & BT.AUTO : b | BT.SHOOT; }
+  for (const n in KB) if (KB[n].some(k)) b |= BT[n]; for (const [q, n] of pulse) { b |= q; if (n > 1) pulse.set(q, n - 1); else pulse.delete(q); } if (au) b |= BT.AUTO; if (skN > 0) { skN--; b = skN > 1 ? b & BT.AUTO : b | BT.SHOOT; }
   const sd = V.sd, u = V.cm === 3 ? y : x, v = V.cm === 3 ? x : -y; return { mx: Math.round(u * sd * 100) / 100, mz: Math.round(v * sd * 100) / 100, b }; // มุมหลังนักเตะ: ดันขึ้น = วิ่งเข้าหาประตู
 }
 const lit = () => { for (const b of $$('.act')) b.classList.toggle('kd', KB[b.dataset.b].some(c => keys.has(c))); for (const e of $$('#keys i')) e.classList.toggle('kd', e.dataset.k.split(' ').some(c => keys.has(c))); };
@@ -44,12 +46,18 @@ const jm = e => {
   const f = JR * 1.15; if (d > f) { jx += dx * (1 - f / d); jy += dy * (1 - f / d); jb.style.left = jx + 'px'; jb.style.top = jy + 'px'; }
 };
 joy.addEventListener('pointermove', jm); const ju = e => { if (e.pointerId !== jid) return; jid = null; inp.x = inp.y = inp.spr = 0; jb.classList.remove('on', 'spr'); jk.style.transform = jb.style.left = jb.style.top = ''; }; joy.addEventListener('pointerup', ju); joy.addEventListener('pointercancel', ju);
-for (const b of $$('.act')) { const bit = BT[b.dataset.b]; b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* บางเครื่องไม่รองรับ */ } inp.b |= bit; b.classList.add('dn'); }); const up = () => { inp.b &= ~bit; b.classList.remove('dn'); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('contextmenu', e => e.preventDefault()); }
+// ปุ่มล็อกหลบ = ก้านท่า: แตะ = หลบตามทิศจอย · ปัดขึ้น = งัดข้ามหัว · ปัดลง = ลอดขา
+{ const e = $('#bK'); let id = null, x0 = 0, y0 = 0, done = false, t = 0; const fire = b => { if (done) return; done = true; clearTimeout(t); pulse.set(b, 3); navigator.vibrate?.(8); }, end = v => { if (id === null) return; id = null; e.classList.remove('dn', 'up', 'down'); clearTimeout(t); if (v) fire(BT.SKILL); };
+  e.addEventListener('pointerdown', v => { v.preventDefault(); if (id !== null) return; id = v.pointerId; x0 = v.clientX; y0 = v.clientY; done = false; try { e.setPointerCapture(id); } catch { /* บางเครื่องไม่รองรับ */ } e.classList.add('dn'); t = setTimeout(() => fire(BT.SKILL), 190); });
+  e.addEventListener('pointermove', v => { if (v.pointerId !== id || done) return; const dy = v.clientY - y0; if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(v.clientX - x0) * .8) { e.classList.add(dy < 0 ? 'up' : 'down'); fire(dy < 0 ? BT.FLICK : BT.PANNA); } });
+  e.addEventListener('pointerup', v => { if (v.pointerId === id) end(true); }); e.addEventListener('pointercancel', v => { if (v.pointerId === id) end(false); }); e.addEventListener('contextmenu', v => v.preventDefault());
+}
+for (const b of $$('.act:not(#bK)')) { const bit = BT[b.dataset.b]; b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* บางเครื่องไม่รองรับ */ } inp.b |= bit; b.classList.add('dn'); }); const up = () => { inp.b &= ~bit; b.classList.remove('dn'); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('contextmenu', e => e.preventDefault()); }
 document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
 
 // ---------- เริ่มแมตช์ ----------
 function begin(c, slot, nm) {
-  cfg = c; me = slot; S = newState(c); names = nm.map((n, i) => n ? { ...n, pl: S.h[i].pl } : null); V.match(S, names, slot); paintUI(); seq = 0; hist = []; queues.clear(); acc = 0; endAt = 0; hud = {}; msgT = 0; $('#msg').className = ''; $('#end').hidden = true;
+  cfg = c; me = slot; S = newState(c); names = nm.map((n, i) => n ? { ...n, pl: S.h[i].pl } : null); V.match(S, names, slot); V.nb = null; paintUI(); seq = 0; hist = []; queues.clear(); acc = 0; endAt = 0; hud = {}; msgT = 0; $('#msg').className = ''; cbT = 0; cbE.className = ''; $('#end').hidden = true;
 }
 const look = (o = lobby?.opt || opt) => ({ kit: [...(o.kit || [0, 1])], court: o.court, ball: o.ball, ...cleanTeam(o) }), who = s => ({ name: s.name, team: s.team, ult: s.ult, look: s.look || {} }), meNow = (n = 'ฉัน') => ({ name: meInfo.name || n, team: 0, ult: meInfo.ult, look: meInfo.look }), paintUI = () => { const r = document.documentElement.style; TEAM.forEach((t, i) => { r.setProperty('--t' + i, t.c); r.setProperty(`--t${i}i`, t.ci); $('#n' + i).textContent = $('#tn' + i).textContent = t.n; }); };
 let warmed = false; function attract() { mode = 'menu'; ui.menu = true; begin({ size: warmed ? 3 : 1, gk: 0, out: false, dur: 1e5, diff: 2, gold: false, seed: 1 + Math.random() * 8e6 | 0, slots: [], ...look() }, 0, []); V.cut = true; }
@@ -85,13 +93,13 @@ async function joinRoom(code, first) { // first = เข้าจากลิง
 }
 function guestMsg(c, d) {
   busy(); if (d.t === 'full') { toast('ห้องเต็มแล้ว'); leave(); } else if (d.t === 'lobby') { lobby.slots = d.slots; lobby.you = d.you; const o = JSON.stringify(look()); lobby.opt = d.opt; if (mode !== 'menu') { document.body.classList.remove('play'); attract(); } if (ui.look) { if (JSON.stringify(look()) !== o) preview(); } else show('lobby'); drawLobby(); }
-  else if (d.t === 'start') { begin(d.cfg, d.you, d.names); play('guest'); }
+  else if (d.t === 'start') { begin(d.cfg, d.you, d.names); V.nb = new NetBall(); play('guest'); }
 }
 function guestBin(c, k, buf) {
   if (k !== 2 || mode !== 'guest' || !S) return; const a = unpackNet(buf), n = S.p.length, old = new Float32Array(n * 3 + 3), tk = new DataView(buf).getUint16(2); if (guestBin.t !== undefined && ((tk - guestBin.t) & 65535) > 32768) return; guestBin.t = tk;
-  S.p.forEach((p, i) => old.set([p.x, p.z, p.h], i * 3)); old.set([S.b.x, S.b.y, S.b.z], n * 3); const ph = S.m.phase; unpack(S, a); const ack = S.h[me].ack; while (hist.length && hist[0].s <= ack) hist.shift(); if (hist.length > 45) hist.splice(0, hist.length - 45);
-  for (const h of hist) { const i = []; i[me] = h; V.snap(S); step(S, i); } if (!hist.length) V.snap(S); if (ph !== S.m.phase && (S.m.phase === 0 || ph === 0)) return;
-  const eo = V.eo; S.p.forEach((p, i) => { const o = i * 3, dx = old[o] - p.x, dz = old[o + 1] - p.z; if (Math.hypot(dx, dz) < 2.2) { eo[o] += dx; eo[o + 1] += dz; } else eo[o] = eo[o + 1] = 0; void angd; }); const o = n * 3, dx = old[o] - S.b.x, dy = old[o + 1] - S.b.y, dz = old[o + 2] - S.b.z; if (Math.hypot(dx, dy, dz) < 2.6) { eo[o] += dx; eo[o + 1] += dy; eo[o + 2] += dz; } else eo[o] = eo[o + 1] = eo[o + 2] = 0;
+  S.p.forEach((p, i) => old.set([p.x, p.z, p.h], i * 3)); old.set([S.b.x, S.b.y, S.b.z], n * 3); const ph = S.m.phase, nb = V.nb; nb.before(V.px, V.pb); unpack(S, a); nb.base(S); const ack = S.h[me].ack; while (hist.length && hist[0].s <= ack) hist.shift(); if (hist.length > 45) hist.splice(0, hist.length - 45);
+  for (const h of hist) { const i = []; i[me] = h; V.snap(S); step(S, i); } if (!hist.length) V.snap(S); if (ph !== S.m.phase && (S.m.phase === 0 || ph === 0)) return nb.after(S, me, V.px, V.pb);
+  const eo = V.eo; S.p.forEach((p, i) => { const o = i * 3, dx = old[o] - p.x, dz = old[o + 1] - p.z; if (Math.hypot(dx, dz) < 2.2) { eo[o] += dx; eo[o + 1] += dz; } else eo[o] = eo[o + 1] = 0; void angd; }); const o = n * 3, dx = old[o] - S.b.x, dy = old[o + 1] - S.b.y, dz = old[o + 2] - S.b.z; if (Math.hypot(dx, dy, dz) < 2.6) { eo[o] += dx; eo[o + 1] += dy; eo[o + 2] += dz; } else eo[o] = eo[o + 1] = eo[o + 2] = 0; nb.after(S, me, V.px, V.pb);
 }
 
 // ---------- เดินเกมทีละ 1/60 วิ ----------
@@ -100,11 +108,11 @@ function tick() {
   if (mode === 'solo') i[0] = read();
   else if (mode === 'host') { i[0] = read(); lobby.slots.forEach((s, k) => { if (!k || !s || s.gone) return; const q = queues.get(k); if (!q) { i[k] = { mx: 0, mz: 0, b: 0 }; return; } if (q.q.length > 7) q.q.splice(0, q.q.length - 3).forEach(e => { q.cur = e; q.ack = e.s; }); const e = q.q.shift(); if (e) { q.cur = e; q.ack = e.s; } S.h[k].ack = q.ack; i[k] = q.cur; }); }
   else if (mode === 'guest') { const r = read(); r.s = seq; hist.push(r); if (hist.length > 90) hist.shift(); i[me] = r; if (seq % 2 === 0) { const l = hist.slice(-8), b = new ArrayBuffer(8 + l.length * 4), v = new DataView(b); v.setUint8(0, 1); v.setUint8(1, l.length); v.setUint32(4, seq); l.forEach((e, j) => { v.setInt8(8 + j * 4, Math.round(e.mx * 100)); v.setInt8(9 + j * 4, Math.round(e.mz * 100)); v.setUint16(10 + j * 4, e.b); }); if (net?.h) net.fast(net.h, b); } }
-  V.snap(S); step(S, i); V.record(S);
+  V.snap(S); step(S, i); V.record(S); if (mode === 'guest') V.nb.tick(S, me, V.px, V.pb);
   if (mode === 'host' && ++sndT % 2 === 0) { const b = packNet(S), v = new DataView(b); v.setUint8(0, 2); v.setUint16(2, sndT & 65535); for (const c of net.cs) net.fast(c, b); }
 }
 function advance(dt) { acc += Math.min(dt, .12); let n = 0; while (acc >= DT && n++ < 8) { acc -= DT; tick(); } if (acc > DT) acc = 0; }
-let lastF = 0; function frame(t) { requestAnimationFrame(frame); lastF = performance.now(); const dt = Math.min(.1, (t - last) / 1000 || 0); last = t; if (!running || !S) return; if (ui.look) { V.render(S, 1, dt, me, ui); V.cast.pump(true); return; } if (pause && mode === 'solo') { V.render(S, 1, 1e-4, me, ui); return; } advance(dt); V.render(S, acc / DT, dt, me, ui); hudUpdate(dt); V.cast.pump(mode === 'menu' || S.m.phase !== 1); }
+let lastF = 0; function frame(t) { requestAnimationFrame(frame); lastF = performance.now(); const dt = Math.max(0, Math.min(.1, (t - last) / 1000 || 0)); last = t; if (!running || !S) return; if (ui.look) { V.render(S, 1, dt, me, ui); V.cast.pump(true); return; } if (pause && mode === 'solo') { V.render(S, 1, 1e-4, me, ui); return; } advance(dt); V.render(S, acc / DT, dt, me, ui); hudUpdate(dt); V.cast.pump(mode === 'menu' || S.m.phase !== 1); }
 // คนเปิดห้องสลับไปแอปอื่นแป๊บเดียว เกมเพื่อนต้องไม่ค้าง
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)']))); let wl = 0; w.onmessage = () => { const n = performance.now(); if (mode === 'host' && n - lastF > 140) { advance((n - wl) / 1000); last = n; } wl = n; }; } catch { /* ไม่มี worker ก็เล่นได้ */ }
 setInterval(() => net?.ping(), 1000);
@@ -114,16 +122,22 @@ const hideB = (q, v) => { const e = $(q); e.hidden = v; if (v) { inp.b &= ~BT[e.
 let hud = {}, msgT = 0, pause = false; const set = (k, v, f) => { if (hud[k] !== v) { hud[k] = v; f(v); } };
 function banner(a, b, c) { const m = $('#msg'); $('#m1').textContent = a; $('#m2').textContent = b || ''; m.className = 'on ' + (c || ''); msgT = c === 'goal' ? 1.6 : 1.7; }
 // หลอดพลังลอยเหนือหัวคนที่กำลังง้าง: ซ้าย = เบา ขวา = แรง · ปล่อยแล้วค้างให้เห็นแป๊บหนึ่งว่าปล่อยที่เท่าไร
-let pwT = 0, pwI = -1; const odE = $('#od'), pwE = $('#pw'), pwN = { [A.PASS]: 'ส่งเลียด', [A.LOB]: 'ส่งโด่ง', [A.THRU]: 'ทะลุช่อง' };
+let pwT = 0, pwI = -1; const edE = $('#edge'), odE = $('#od'), pwE = $('#pw'), pwN = { [A.PASS]: 'ส่งเลียด', [A.LOB]: 'ส่งโด่ง', [A.THRU]: 'ทะลุช่อง' };
 function power(h, p, dt) {
   const shot = h.chg > 0, up = S.b.own < 0 && S.b.recv === h.pl && (S.b.y > 1 || S.b.vy > 2.5), live = p && S.m.phase === 1 && !up && (shot || h.pc > 0); if (live) { pwT = .4; pwI = h.pl; const v = shot ? (shotPw(h.chg) - .34) / .66 : (passPw(h.pc) - .15) / .85, ov = shot && !p.gk && v > .85; set('pwv', v.toFixed(2), x => pwE.style.setProperty('--p', x)); set('pwn', ov ? 'แรงเกิน' : shot ? p.gk ? 'เตะยาว' : 'ยิง' : pwN[h.pk], x => pwE.firstChild.textContent = x); set('pwc', (shot && !p.gk ? 'sh' : '') + (ov ? ' ov' : ''), x => pwE.className = x); } else { if (pwT > 0) pwT -= dt; if (S.m.phase !== 1) pwT = 0; }
   const on = pwT > 0 && pwI >= 0; set('pwo', on, v => pwE.hidden = !v); if (!on) return; set('pwe', !live, v => pwE.classList.toggle('end', v)); const [x, y] = V.scr(pwI, 2.25); pwE.style.transform = `translate(${Math.max(76, Math.min(innerWidth - 76, x)).toFixed(1)}px,${Math.max(112, Math.min(innerHeight - 40, y)).toFixed(1)}px)`;
 }
+// ป้ายสไตล์: ท่าอะไร คอมโบที่เท่าไร ได้เกจเท่าไร
+const cbE = $('#cbo'), STN = { [ST.STEP]: 'สับขาหลอก', [ST.CUT]: 'ล็อกหลบ', [ST.DRAG]: 'ลากส้นหนี', [ST.ROUL]: 'หมุนตัว', [ST.PANNA]: 'ลอดขา!', [ST.FLICK]: 'งัดข้ามหัว!', [ST.HEEL]: 'ตอกส้น', [ST.TOUCH]: 'จังหวะเดียว', [ST.WALL]: 'ชิ่งกำแพง', [ST.VOLLEY]: 'วอลเลย์!', [ST.BIKE]: 'จักรยานอากาศ!', [ST.STEAL]: 'แย่งได้', [ST.READ]: 'อ่านทางออก!' }; let cbT = 0;
+function combo(m, h, dt) {
+  set('sev', m.sev, () => { if (!m.sev || !S.p[m.sep]) return; const own = S.p[m.sep].team === h.team, big = [ST.PANNA, ST.FLICK, ST.VOLLEY, ST.BIKE, ST.READ].includes(m.sek); if (!own && !big) return; const n = m['cb' + (own ? h.team : 1 - h.team)], g = S.p[m.sep].hum === me && m.sen > 0; cbE.children[0].textContent = own ? STN[m.sek] : 'โดน' + STN[m.sek]; cbE.children[1].textContent = own && n > 1 ? '×' + n : ''; cbE.children[2].textContent = g ? `เกจ +${Math.round(m.sen * 100)}%` : ''; cbE.className = ''; void cbE.offsetWidth; cbE.className = 'on' + (own ? '' : ' op') + (big ? ' hot' : ''); cbT = 1.5; });
+  if (cbT > 0 && ((cbT -= dt) <= 0 || m.phase !== 1 && m.phase !== 0)) { cbT = 0; cbE.className = ''; }
+}
 function hudUpdate(dt) {
-  if (mode === 'menu') return; const m = S.m, h = S.h[me], p = h.pl >= 0 ? S.p[h.pl] : null, b = S.b; if (msgT > 0 && (msgT -= dt) <= 0) $('#msg').className = '';
+  if (mode === 'menu') return; const m = S.m, h = S.h[me], p = h.pl >= 0 ? S.p[h.pl] : null, b = S.b; combo(m, h, dt); { const j = V.edge, on = j >= 0 && m.phase === 1 && !ui.replay, q = on ? V.scr(j, 1.1) : null, off = !!q && (q[0] < 14 || q[0] > innerWidth - 14); set('edg', off ? (q[0] < 14 ? 1 : 2) + ':' + j : 0, v => { edE.hidden = !v; if (v) { edE.className = v[0] === '1' ? 'l' : 'r'; edE.textContent = V.pp[j]?.name || ''; } }); if (off) edE.style.top = Math.max(96, Math.min(innerHeight - 120, q[1])).toFixed(0) + 'px'; } if (msgT > 0 && (msgT -= dt) <= 0) $('#msg').className = '';
   set('s0', m.s0, v => $('#s0').textContent = v); set('s1', m.s1, v => $('#s1').textContent = v); const t = Math.max(0, Math.ceil(m.time)); set('t', m.gold ? 'ทอง' : `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`, v => $('#clk').textContent = v); set('hot', !m.gold && t <= 15, v => $('#clk').classList.toggle('hot', v));
-  const opp = p && m.ps !== p.team && b.own !== h.pl, air = !opp && b.own < 0 && b.recv === h.pl && (b.y > 1 || b.vy > 2.5) && m.phase === 1, gkb = p && p.gk && b.own === h.pl && m.phase === 1;
-  set('air', air, v => { $('#bS').classList.toggle('air', v); $('#bP').classList.toggle('air', v); }); set('opp', gkb ? 2 : opp ? 1 : air ? 3 : 0, v => { [['#bS', 'ยิง', 'สไลด์', 'เตะยาว', 'โหม่ง'], ['#bP', 'เลียด', 'แย่ง', 'เลียด', 'โหม่งส่ง'], ['#bL', 'โด่ง', 'สลับตัว', 'โด่ง', 'โด่ง'], ['#bK', 'ล็อกหลบ', 'แย่ง', '', 'ล็อกหลบ']].forEach(([q, ...t]) => { $(q + ' b').textContent = t[v]; }); hideB('#bK', v !== 0 && v !== 3); hideB('#bT', v !== 0 && v !== 3 || S.nf < 2); hideB('#bC', v === 1 || S.nf < 2); if (v === 2 && gh < 3) { gh++; banner('โกลได้บอล', 'ดันจอยเลือกคนรับ แล้วกดส่ง', 'nm'); } });
+  const opp = p && m.ps !== p.team && b.own !== h.pl, air = !opp && b.own < 0 && b.recv === h.pl && (b.y > 1 || b.vy > 2.5) && m.phase === 1, bk = air && Math.abs(angd(Math.atan2((p.team ? -1 : 1) * S.hl - p.x, -p.z), p.h)) > 1.9 && Math.hypot((p.team ? -1 : 1) * S.hl - p.x, p.z) < 13, gkb = p && p.gk && b.own === h.pl && m.phase === 1;
+  set('air', air, v => { $('#bS').classList.toggle('air', v); $('#bP').classList.toggle('air', v); }); set('opp', gkb ? 2 : opp ? 1 : bk ? 4 : air ? 3 : 0, v => { [['#bS', 'ยิง', 'สไลด์', 'เตะยาว', 'โหม่ง', 'จักรยาน'], ['#bP', 'เลียด', 'แย่ง', 'เลียด', 'โหม่งส่ง', 'โหม่งส่ง'], ['#bL', 'โด่ง', 'สลับตัว', 'โด่ง', 'โด่ง', 'โด่ง'], ['#bK', 'หลบ', 'แย่ง', '', 'ล็อกหลบ']].forEach(([q, ...t]) => { $(q + ' b').textContent = t[v]; }); hideB('#bK', v === 1 || v === 2); hideB('#bT', v === 1 || v === 2 || S.nf < 2); hideB('#bC', v === 1 || S.nf < 2); if (v === 2 && gh < 3) { gh++; banner('โกลได้บอล', 'ดันจอยเลือกคนรับ แล้วกดส่ง', 'nm'); } });
   set('pp', h.pc > 0 ? (h.pk === A.LOB ? 'L' : h.pk === A.THRU ? 'T' : 'P') + passPw(h.pc).toFixed(2) : '', v => { $('#bT').style.setProperty('--p', v[0] === 'T' ? v.slice(1) : 0); $('#bP').style.setProperty('--p', v[0] === 'P' ? v.slice(1) : 0); $('#bL').style.setProperty('--p', v[0] === 'L' ? v.slice(1) : 0); }); set('tr', p && p.tr ? 1 : 0, v => document.body.classList.toggle('tired', !!v)); set('ul', S.cfg.ul !== 0 && h.en >= 1, v => hideB('#bU', !v)); { const on = h.ct > 0 && m.phase === 1; set('ck', on ? h.ck : 0, v => { odE.hidden = !v; if (v) { odE.textContent = v === 1 ? 'มารับ' : 'วิ่งขึ้น'; odE.className = 'k' + v; sfx.ui(); } }); if (on) { const [x, y] = V.scr(h.cj, 2.35); odE.style.transform = `translate(${Math.max(44, Math.min(innerWidth - 44, x)).toFixed(1)}px,${Math.max(90, Math.min(innerHeight - 20, y)).toFixed(1)}px)`; } set('cp', on && h.ck === 2 ? 1 : Math.min(1, h.cp / CALLT).toFixed(2), v => $('#bC').style.setProperty('--p', v)); }
   set('chg', h.chg > 0 ? ((shotPw(h.chg) - .34) / .66).toFixed(2) : 0, v => { $('#bS').style.setProperty('--p', v); $('#bS').classList.toggle('over', v > .85); }); power(h, p, dt);
   const sk = m.phase === 2 && m.pt > .8 && h.on && S.cfg.rp !== 0 ? 1 + S.h.filter(x => x.on && x.sk).length + (h.sk ? 100 : 0) : 0; set('sk', sk, v => { const e = $('#skip'), n = S.h.filter(x => x.on).length; e.hidden = !v; e.classList.toggle('ok', v > 99); e.textContent = v > 99 ? `รอเพื่อน ${v - 101}/${n}` : n > 1 && v > 1 ? `ข้าม ${v - 1}/${n}` : 'ข้าม'; }); set('en', h.en.toFixed(2), v => $('#bS').style.setProperty('--u', S.cfg.ul !== 0 ? v : 0)); set('rdy', h.en >= 1, v => { $('#bU').classList.toggle('rdy', v); if (v) sfx.ready(); }); set('st', p ? p.st.toFixed(2) : 1, v => { $('#st i').style.transform = `scaleX(${v})`; jb.style.setProperty('--e', v); }); set('rep', ui.replay, v => $('#rep').hidden = !v);
