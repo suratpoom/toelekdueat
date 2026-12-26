@@ -23,7 +23,7 @@ function roster(S, names) { const kits = kitsOf(S.cfg); return S.p.map((p, i) =>
 export class View {
   constructor(canvas) {
     const low = /[?&]low/.test(location.search), touch = this.touch = matchMedia('(pointer:coarse)').matches; this.q = { low, post: low ? 0 : 2, reflect: !low, dpr: min(devicePixelRatio || 1, 1.75), sh: low || touch ? 1024 : 2048 }; this.lv = 0;
-    const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]shot/.test(location.search) }); r.setPixelRatio(this.q.dpr); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .98; r.info.autoReset = false;
+    const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]shot/.test(location.search) }); r.setPixelRatio(this.q.dpr); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .98; r.info.autoReset = false; r.debug.checkShaderErrors = /[?&]shot/.test(location.search);
     this.cam = new T.PerspectiveCamera(34, 1, .3, 140); this.vc = new T.PerspectiveCamera(); this.vc.layers.set(1); this.look = new T.Vector3(); this.pos = new T.Vector3(0, 10, 18); this.fov = 34; this.t = 0; this.ft = 16; this.fn = 0; this.shake = 0;
     this.cast = new Cast(low ? { near: 1.75, far: 2.2, hn: 1.6, hf: 2.6, layers: 4, body: 512, head: 512 } : touch ? { near: 1.35, far: 2.0, hn: 1.25, hf: 2.3, layers: 6, body: 1024, head: 512, nm: 512 } : {}); this.post = new Post(r); this.rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, samples: 0 });
     addEventListener('resize', () => this.size()); this.size(); try { this.lower((+localStorage.getItem('toelek_q2') || 0) - 1); } catch { /* โหมดส่วนตัว */ }
@@ -39,12 +39,13 @@ export class View {
     return Object.assign(pl, { rig: Object.assign(new Rig(b), { mo: !!pl.real }), ice, name, num, r: { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0 } });
   }
   dress(i) { const o = this.pp[i]; this.pp[i] = this.man(roster(this.S, this.names)[i], i); this.pp[i].r = o.r; this.sc.remove(o.g); this.trash(o.g); }
-  real(on) { if (this.cast.real === on) return; this.cast.real = on; this.shp = null; if (this.pp && this.S) this.pp.forEach((_, i) => this.dress(i)); } // สลับภาพปกติ/สมจริงได้ระหว่างเกม // เปลี่ยนหน้าตาคนเดียว ไม่ต้องสร้างฉากใหม่
+  real(on) { if (this.cast.real === on) return; this.cast.real = on; if (this.pp && this.S) this.pp.forEach((_, i) => this.dress(i)); } // สลับภาพปกติ/สมจริงได้ระหว่างเกม // เปลี่ยนหน้าตาคนเดียว ไม่ต้องสร้างฉากใหม่
+  light(vn) { if (this.envV === vn) return; this.env?.dispose(); this.env = envMap(this.r, vn); this.envV = vn; }
   match(S, names, me) { // เริ่มแมตช์ใหม่
     this.free(); this.old = this.sc; // ฉากเก่าทิ้งหลังวาดฉากใหม่เฟรมแรก การ์ดจอจะได้ใช้ shader เดิมต่อ ไม่ต้องคอมไพล์ใหม่
-    const sc = this.sc = new T.Scene(); const vn = venueOf(S.cfg); setTeams(S.cfg); if (this.envV !== vn) { this.env?.dispose(); this.env = envMap(this.r, vn); this.envV = vn; } sc.background = new T.Color(vn.bg); sc.fog = new T.Fog(...vn.fog); sc.environment = this.env; sc.environmentIntensity = .5; this.S = S; this.names = names;
+    const sc = this.sc = new T.Scene(); const vn = venueOf(S.cfg); setTeams(S.cfg); this.light(vn); sc.background = new T.Color(vn.bg); sc.fog = new T.Fog(...vn.fog); sc.environment = this.env; sc.environmentIntensity = .5; this.S = S; this.names = names;
     const key = this.key = new T.DirectionalLight(...vn.key2); key.position.set(7, 17, 9); key.castShadow = true; key.shadow.mapSize.set(this.q.sh, this.q.sh); const c = key.shadow.camera; c.left = -15; c.right = 15; c.top = 12; c.bottom = -12; c.near = 4; c.far = 40; key.shadow.normalBias = .025; key.shadow.bias = -.0004; key.shadow.radius = 3;
-    const rim = new T.DirectionalLight(...vn.rim); rim.position.set(-9, 9, -12); const rim2 = new T.DirectionalLight(...vn.rim2); rim2.position.set(9, 7, -10); const hm = new T.HemisphereLight(...vn.hemi); this.pl = new T.PointLight('#ff7a2a', 0, 11, 1.6); for (const l of [key, rim, rim2, hm, this.pl]) { l.layers.enable(1); sc.add(l); } sc.add(key.target);
+    const rim = new T.DirectionalLight(...vn.rim); rim.position.set(-9, 9, -12); const rim2 = new T.DirectionalLight(...vn.rim2); rim2.position.set(9, 7, -10); const hm = new T.HemisphereLight(...vn.hemi); this.pl = new T.PointLight('#ff7a2a', 0, 11, 1.6); for (const l of [key, rim, rim2, hm, this.pl]) { l.layers.enable(1); sc.add(l); } sc.add(key.target); { const sh = key.shadow, um = sh.updateMatrices; sh.updateMatrices = l => { um.call(sh, l); this.cam.layers.enable(1); }; sc.onBeforeRender = (_, s, cam) => { if (cam === this.cam) cam.layers.set(0); }; } // เงาใช้หุ่นหยาบในชั้น 1 เสมอ: เปิดชั้นนั้นเฉพาะจังหวะวาดเงา ภาพหลักเลือกของไปก่อนหน้าแล้ว จึงไม่ติดไปด้วย
     this.ar = new Arena(sc, S, this.q); this.ar.ref.tRef.value = this.rt.texture;
     // นักเตะ
     this.pp = roster(S, names).map((q, i) => this.man(q, i));
@@ -66,9 +67,10 @@ export class View {
     }
     this.eo = new Float32Array(S.p.length * 3 + 3); this.pv = null; this.buf = []; this.RS = newState(S.cfg); this.rep = null; this.ev = null; this.me = me; this.sd = S.h[me]?.on && S.h[me].team ? -1 : 1; this.cut = true; this.frz = S.p.map(() => 0); this.ar.score(S); this.lt = -1; this.hy = .1; this.adsh = 0;
   }
-  compile() { const r = this.r, w = []; if (this.q.reflect) { r.setRenderTarget(this.rt); w.push(r.compileAsync(this.sc, this.cam)); r.setRenderTarget(null); } if (this.cast.real && !this.post.off) r.setRenderTarget(this.post.a); w.push(r.compileAsync(this.sc, this.cam)); r.setRenderTarget(null); return Promise.all(w); } // เตรียม shader ทั้งภาพจริงและภาพสะท้อนพื้น โดยไม่ค้างจอ
+  compile() { const r = this.r, w = []; if (this.q.reflect) { r.setRenderTarget(this.rt); w.push(r.compileAsync(this.sc, this.cam)); r.setRenderTarget(null); } if (this.cast.real && !this.post.off) r.setRenderTarget(this.post.a); w.push(r.compileAsync(this.sc, this.cam)); r.setRenderTarget(null); this.pin(); return Promise.all(w); } // เตรียม shader ทั้งภาพจริงและภาพสะท้อนพื้น โดยไม่ค้างจอ
+  pin() { for (const p of this.r.info.programs) if (!p.pin) { p.pin = 1; p.usedTimes++; } } // จอง shader ไว้ตลอด ทิ้งฉากเก่าแล้วของที่ยังไม่โผล่ (แสงแฟลร์ น้ำแข็ง เงาแยกร่าง) จะได้ไม่ต้องคอมไพล์ใหม่กลางเกม
   free() {
-    const sc = this.old; if (!sc) return; this.old = null; this.trash(sc);
+    const sc = this.old; if (!sc) return; this.old = null; this.pin(); this.trash(sc);
   }
   trash(root) {
     root.traverse(o => {
@@ -76,12 +78,15 @@ export class View {
       else if (o.isLight && o.shadow?.map) o.shadow.dispose();
     });
   }
+  async first(cfg, font, rest) { // ฉากแรกหลังเมนู: worker ปั้นตัวคนไปพร้อมกับที่เธรดหลักลงสีทีละชิ้น เมนูจึงกดได้ตลอด
+    const S = newState(cfg), R = roster(S, []), js = this.cast.parts(R.map(({ kit, L }) => ({ ...L, gk: kit.gk })), [false, 'sh']), body = this.cast.need(js, rest); this.light(venueOf(cfg)); await rest(); await font; const run = async g => { for (const w of g) await (w ? new Promise(r => setTimeout(r, 12)) : rest()); }; await run(this.prep(cfg, [])); for (const { L } of R) await run(this.cast.head(L)); await Promise.race([body, new Promise(r => setTimeout(r, 6000))]);
+  }
   *prep(cfg, names) { // ลงสีชุดกับพื้นของแมตช์ถัดไปและส่งเข้าการ์ดจอไว้ก่อน ทีละชิ้น
-    const S = newState(cfg), nm = names.map((n, i) => n ? { ...n, pl: S.h[i].pl } : null), o = this.cast.o; for (const { kit, L } of roster(S, nm)) { this.r.initTexture(bodyTex(kit, L, o.body, o.keep || 24)); yield; if (L.k) { this.r.initTexture(headTex(L, o.head)); yield; } }
+    const S = newState(cfg), nm = names.map((n, i) => n ? { ...n, pl: S.h[i].pl } : null), o = this.cast.o; for (const { kit, L } of roster(S, nm)) { this.r.initTexture(bodyTex(kit, L, o.body, o.keep || 24)); yield; if (L.k) { yield* this.cast.head(L); this.r.initTexture(headTex(L, o.head)); yield; } }
     const v = venueOf(cfg); this.r.initTexture(floorTex(S.hl, S.hw, v, false, cfg.ct)[0]); yield; if (v.glow) this.r.initTexture(floorTex(S.hl, S.hw, v, true)[0]);
   }
-  warm() { // เรียกทีละจังหวะตอนเครื่องว่าง คืน false เมื่อครบ
-    this.wq ??= this.cast.warm([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 0, 2], [1, 0, 2], [0, 0, 3], [1, 0, 3], [0, 0, 4], [1, 0, 4]].map(a => castOf(...a))); return !this.wq.next().done;
+  warm() { // เรียกทีละจังหวะตอนเครื่องว่าง คืน 0 เมื่อครบ, 2 = รอ worker อยู่
+    this.wq ??= this.cast.warm([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 0, 2], [1, 0, 2], [0, 0, 3], [1, 0, 3], [0, 0, 4], [1, 0, 4]].map(a => ({ ...castOf(...a), gk: a[1] }))); const n = this.wq.next(); if (n.done) this.cast.slim(); return n.done ? 0 : n.value ? 2 : 1;
   }
   px = o => { const p = this.S.p[o]; return [p.x + this.eo[o * 3], p.z + this.eo[o * 3 + 1]]; }; // ตำแหน่งนักเตะบนจอ (รวมส่วนต่างที่กำลังคลาย)
   get pb() { const b = this.S.b; return [b.x, b.y, b.z]; }
@@ -108,7 +113,7 @@ export class View {
     const bp = { x: bx, y: by, z: bz }, sl = (m.slow > 0 ? .34 : 1) * (replay ? .62 : 1) * PACE(S), adt = dt * sl;
     S.p.forEach((p, i) => {
       const v = this.pp[i], r = v.r; if (replay || !pv) { r.x = p.x; r.z = p.z; r.h = p.h; } else { const o = i * 3; if (hypot(p.x - pv[o], p.z - pv[o + 1]) > 1.2) { r.x = p.x; r.z = p.z; r.h = p.h; } else { r.x = lerp(pv[o], p.x, al) + eo[o]; r.z = lerp(pv[o + 1], p.z, al) + eo[o + 1]; r.h = pv[o + 2] + angd(p.h, pv[o + 2]) * al; } }
-      r.vx = p.vx; r.vz = p.vz; v.rig.eye = !ui.menu && m.phase === 0 && m.gseq === 0 && m.pt < -1.6 && m.pt > -3.7 && S.h[me]?.pl === i ? this.cam.position : null; v.rig.update(r, p, bp, b.own === i, S, i, max(adt, 1e-4), this.t); v.g.position.set(r.x, 0, r.z); v.g.rotation.y = r.h + v.rig.o[11]; v.wind(r, adt, this.t); { const cp = this.cam.position, k = hypot(cp.x - r.x, cp.y - 1, cp.z - r.z) * Math.tan(this.cam.fov * PI / 360); v.lod(k < (v.near ? 3.1 : 2.8) * (this.touch && m.phase === 1 ? .62 : 1)); }
+      r.vx = p.vx; r.vz = p.vz; v.rig.eye = !ui.menu && m.phase === 0 && m.gseq === 0 && m.pt < -1.6 && m.pt > -3.7 && S.h[me]?.pl === i ? this.cam.position : null; v.rig.update(r, p, bp, b.own === i, S, i, max(adt, 1e-4), this.t); v.g.position.set(r.x, 0, r.z); v.g.rotation.y = r.h + v.rig.o[11]; v.wind(r, adt, this.t); { const cp = this.cam.position, k = hypot(cp.x - r.x, cp.y - 1, cp.z - r.z) * Math.tan(this.cam.fov * PI / 360); const px = .9 * innerHeight * this.q.dpr / k; v.lod(k < (v.near === true ? 3.1 : 2.8) * (this.touch && m.phase === 1 ? .62 : 1) ? true : px < (v.near === 'low' ? LOW + 12 : LOW) ? 'low' : false); }
       const fz = p.act === A.FREEZE; if (fz !== !!this.frz[i]) { this.frz[i] = fz; if (!fz) this.burst(r.x, 1, r.z, 26, 4, [.7, 1.2, 1.5], .12, .6, .4, 9); } v.ice.visible = fz; if (fz) v.ice.scale.setScalar(min(1, p.at * 9));
       const s = hypot(p.vx, p.vz); if (!replay && s > 4.5 && abs(v.rig.ax) + abs(v.rig.az) > 17 && rnd() < dt * 5) { sfx.squeak(); this.emit(r.x, .05, r.z, -p.vx * .1, .4, -p.vz * .1, .16, .4, .4, .34, .28, .22); }
       if (p.act === A.SLIDE && rnd() < dt * 50) this.emit(r.x, .06, r.z, (rnd() - .5) * 2, .7, (rnd() - .5) * 2, .2, .45, .45, .38, .3, .25); if (p.bst > 0 && rnd() < dt * 40) this.emit(r.x + (rnd() - .5) * .3, .3 + rnd() * 1.2, r.z, 0, .5, 0, .24, .4, .5, .2, .95, 0);
@@ -131,7 +136,8 @@ export class View {
     this.hy += (.12 + (b.own >= 0 || m.phase !== 1 ? 0 : .06) + max(0, 1 - (S.hl - abs(bx)) / 9) * .28 - this.hy) * min(1, dt * .7); this.ar.hype = m.phase === 2 ? 1.2 : max(0, this.hy - .1); hype(clamp(this.hy, 0, 1.3)); if (Math.ceil(m.time) !== this.lt || this.sg !== m.gseq) { this.lt = Math.ceil(m.time); this.sg = m.gseq; this.ar.score(live); } this.ar.update(dt);
     this.contact(bx, by, bz); this.camera(S, dt, me, ui, replay, bp); const kx = clamp(this.look.x, -S.hl, S.hl), kz = clamp(this.look.z, -S.hw, S.hw); this.key.target.position.set(kx, 0, kz); this.key.position.set(kx + 6, 17, kz + 8 * this.sd); this.draw(dt);
   }
-  contact(bx, by, bz) { // เท้ายิ่งใกล้พื้น เงายิ่งเข้ม
+  contact(bx, by, bz) { // เท้ายิ่งใกล้พื้น เงายิ่งเข้ม (ใช้เฉพาะภาพสมจริง ภาพปกติไม่ได้วาด ไม่ต้องคิด)
+    if (!this.cast.real) return;
     let k = 0; const put = (x, z, sx, sz, r) => { _m.makeRotationY(r).scale(_v.set(sx, 1, sz)).setPosition(x, .008, z); this.cs.setMatrixAt(k++, _m); };
     for (const p of this.pp) { const v = p.g.visible ? 1 : 0; p.g.updateMatrixWorld(true); for (const n of BN.ft) { p.b[n].getWorldPosition(_w); const a = clamp(1.25 - _w.y * 2.6, 0, 1) * v; put(_w.x, _w.z, .34 * a + .001, .5 * a + .001, p.g.rotation.y); } p.b[0].getWorldPosition(_w); put(_w.x, _w.z, 1.15 * v + .001, 1.15 * v + .001, 0); }
     const a = clamp(1.1 - by * .9, .25, 1); put(bx, bz, .36 * a, .36 * a, 0); this.cs.instanceMatrix.needsUpdate = true;
@@ -170,13 +176,14 @@ export class View {
     const low = this.pos.y < 4.5 && !(this.cm === 5 && !ui.menu && !replay); for (const q of this.ar.cones || []) q.visible = low; for (const q of this.ar.glows || []) q.visible = low; for (const q of this.ar.roof || []) q.visible = this.pos.y < 9; const f = this.cut ? 1 : 1 - exp(-dt * k); this.pos.lerp(P, f); this.look.lerp(L, f); this.fov += (fov - this.fov) * f; this.cut = false; this.shake *= exp(-dt * 6); const s = this.shake; c.position.set(this.pos.x + (rnd() - .5) * s, this.pos.y + (rnd() - .5) * s, this.pos.z + (rnd() - .5) * s); c.fov = this.fov; c.updateProjectionMatrix(); c.lookAt(this.look); c.updateMatrixWorld(); this.focus = c.position.distanceTo(_f.set(this.look.x, .9, this.look.z)); this.dof = ui.look === 'court' ? 0 : replay || ui.menu || ui.look ? 1 : this.cm === 5 ? .8 : this.cm === 3 ? .4 : .5; this.ar.clear(c.position, !ui.look);
   }
   draw(dt) {
-    const r = this.r, c = this.cam, sc = this.sc; r.info.reset(); r.shadowMap.needsUpdate = true; if (this.shm !== this.q.reflect || this.shp !== this.pp) { this.shm = this.q.reflect; this.shp = this.pp; for (const p of this.pp) p.shadow(this.q.reflect); }
+    const r = this.r, c = this.cam, sc = this.sc; r.info.reset(); r.shadowMap.needsUpdate = true; this.ar.fit(c, innerHeight * this.q.dpr);
     const mir = this.q.reflect && this.ar.v.refl > 0; if (mir) { const v = this.vc; v.position.set(c.position.x, -c.position.y, c.position.z); c.getWorldDirection(_v); _w.set(0, 1, 0).applyQuaternion(c.quaternion); v.up.set(_w.x, -_w.y, _w.z); v.lookAt(c.position.x + _v.x, -(c.position.y + _v.y), c.position.z + _v.z); v.projectionMatrix.copy(c.projectionMatrix); v.projectionMatrixInverse.copy(c.projectionMatrixInverse); v.updateMatrixWorld(); this.ar.ref.mRef.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse); const bg = sc.background; sc.background = null; r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); r.render(sc, v); r.setRenderTarget(null); sc.background = bg; }
     this.ar.ref.kRef.value = mir ? this.ar.v.refl : 0; const fx = !!this.cast.real; this.ar.fx.value = fx ? 1 : 0; this.cs.visible = fx; if (!fx) r.render(sc, c); else this.post.draw(sc, c, this.q.post, this.focus || 14, this.t, this.dof); if (this.old) this.free();
     // ปรับคุณภาพเองถ้าเครื่องไม่ไหว
     const n = performance.now(), d = n - (this.ln || n); this.ln = n; if (d < 350 && !this.cast.fly.size && !document.hidden) { this.ft += (min(d, 120) - this.ft) * .03; if (++this.fn > (this.ft > 34 ? 45 : 110) && this.ft > 21) { const n2 = this.ft > 34 ? 2 : 1; this.fn = 0; this.ft = 16; this.lower(n2); if (!/[?&]shot/.test(location.search)) try { localStorage.setItem('toelek_q2', this.lv); } catch { /* โหมดส่วนตัว */ } } }
   }
 }
+const LOW = 170; // ตัวสูงบนจอน้อยกว่านี้ (จุดภาพจริง) ใช้หุ่นเบา สามเหลี่ยมเล็กกว่าจุดภาพ มองไม่ต่าง
 const _m = new T.Matrix4(), _f = new T.Vector3(), _v = new T.Vector3(), _w = new T.Vector3(), _q = new T.Quaternion(), _p = new T.Vector3(), _s = new T.Vector3(), _l = new T.Vector3();
 const by5 = p => (p.y - 1.4) * .9; // บอลโด่ง → กล้องถอยตาม
 function iceGeo() { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + .16 * sin(x * 9 + y * 7) * cos(z * 8 - y * 5); p.setXYZ(i, x * .62 * k, y * 1.08 * k, z * .56 * k); } g.computeVertexNormals(); return g; }

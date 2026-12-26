@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { buildBody, buildHead, buildHair, makeSkeleton, FACE, BN, D } from './body.js';
 import { R3, makeReal } from './real.js';
-import { paintBody, paintHead, bodyNormal, headNormal, SKINS } from './paint.js';
+import { paintBody, paintHead, bodyNormal, headNormal, hasBump, bumpTex, faceKey, hasFace, putFace, SKINS } from './paint.js';
 export { KITS, GKK } from './looks.js';
 // ตัวตน: หน้า ผิว ผม เครา รอยสัก ของใส่ รองเท้า สัดส่วน (กว้าง สูง หนา)
 const CAST = [
@@ -45,29 +45,47 @@ function hairMat(L, comb) {
 }
 
 // ---------- คลังโมเดล: ใกล้ = ละเอียด, ไกล = เบา ----------
-const heads = new Map(), headTex = (L, res) => { const k = [L.seed, L.k || '', res].join(':'); let t = heads.get(k); if (t) heads.delete(k); else t = Object.assign(paintHead(L, FACE[L.face], res), { keep: true }); heads.set(k, t); if (heads.size > 28) { const o = heads.keys().next().value; heads.get(o).dispose(); heads.delete(o); } return t; }; export { headTex }; // หน้าคนวาดนานสุด วาดครั้งเดียวใช้ได้ทุกแมตช์
+const heads = new Map(), headKey = (L, res) => [L.seed, L.k || '', res].join(':'), headTex = (L, res) => { const k = headKey(L, res); let t = heads.get(k); if (t) heads.delete(k); else t = Object.assign(paintHead(L, FACE[L.face], res), { keep: true }); heads.set(k, t); if (heads.size > 28) { const o = heads.keys().next().value; heads.get(o).dispose(); heads.delete(o); } return t; }; export { headTex }; // หน้าคนวาดนานสุด วาดครั้งเดียวใช้ได้ทุกแมตช์
 // ชุดที่ลงสีแล้วของแต่ละคน เก็บไว้ใช้ซ้ำ (เตะอีกรอบ/เตรียมไว้ตั้งแต่หน้าตั้งค่า) เก่าสุดทิ้งก่อน
 const suits = new Map(); export function bodyTex(kit, L, res, lim) { const k = [kit.id, L.seed, L.k || '', L.num, L.name, L.cap ? 1 : 0, res].join('|'); let t = suits.get(k); if (t) suits.delete(k); else t = Object.assign(paintBody(kit, L, res), { keep: true }); suits.set(k, t); if (suits.size > lim) { const o = suits.keys().next().value; suits.get(o).dispose(); suits.delete(o); } return t; }
+const BP = { nb: 0, nh: 0, b: 1, h: 2, hb: 3, r: 4 };
 export class Cast {
-  constructor(o) { this.o = { near: 1, far: 1.75, hn: 1, hf: 2.1, layers: 9, body: 1024, head: 1024, ...o }; this.c = new Map(); this.q = []; this.fly = new Map();
+  constructor(o) { this.o = { near: 1, far: 1.75, hn: 1, hf: 2.1, layers: 9, body: 1024, head: 1024, ...o }; this.c = new Map(); this.q = []; this.fly = new Map(); this.wk = []; this.w = [];
     if (o?.worker !== false) try { // worker ใช้ไม่ได้ (เครื่องเก่า/ถูกบล็อก) → ปั้นในเธรดหลักตอนพักเกมเหมือนเดิม
-      const w = new Worker(new URL('./geo.worker.js', import.meta.url), { type: 'module' }); this.w = w; const bad = w.onerror = () => { if (!this.w) return; this.w = null; w.terminate(); this.q.unshift(...this.fly.values()); this.fly.clear(); };
-      const tm = setTimeout(bad, 12000); w.onmessage = ({ data: d }) => { clearTimeout(tm); if (d.ok) return; const g = new T.BufferGeometry(); for (const n in d.at) g.setAttribute(n, new T.BufferAttribute(...d.at[n])); g.setIndex(new T.BufferAttribute(d.ix, 1)); this.fly.delete(d.key); this.c.set(d.key, g); this.dirty = (this.dirty || 0) + 1; };
-    } catch { this.w = null; } }
-  geo(kind, id, near) { // ยังไม่มีแบบละเอียด → ใช้แบบเบาไปก่อนแล้วเข้าคิวปั้น
-    const key = kind + id + (near === 'low' ? 'l' : near ? 'n' : 'f'); if (this.c.has(key)) return this.c.get(key); const o = this.o; if (near === 'low') { const g = kind === 'b' ? buildBody(2.7, !!id) : kind === 'h' ? buildHead(FACE[id], 3.2) : buildHair(id, 2.1, 1); this.c.set(key, g); return g; } const mk = () => { const g = kind === 'b' ? buildBody(near ? o.near : o.far, !!id) : kind === 'h' ? buildHead(FACE[id], near ? o.hn : o.hf) : buildHair(id, near ? 1 : 1.7, near ? o.layers : 2); this.c.set(key, g); return g; };
-    if (!near) return mk(); if (!this.fly.has(key) && !this.q.some(q => q.key === key)) this.q.push({ key, mk, kind, id, a: kind === 'b' ? o.near : kind === 'h' ? o.hn : 1, b: o.layers }); return this.geo(kind, id, false);
+      const ws = window.__gw || [new Worker(new URL('./geo.worker.js', import.meta.url), { type: 'module' })]; window.__gw = null; for (const w of ws) { if (w.bad) continue; w.n = 0; const bad = w.onerror = () => { const i = this.w.indexOf(w); if (i < 0) return; this.w.splice(i, 1); w.terminate(); for (const [k, j] of this.fly) if (j.w === w) { this.fly.delete(k); this.q.unshift(j); } this.wake(); };
+        const tm = w.ok ? 0 : setTimeout(bad, 12000); w.onmessage = ({ data: d }) => { clearTimeout(tm); if (d.ok) return; w.n--; this.fly.delete(d.key); if (d.face) putFace(d.key, d.px); else if (d.px) bumpTex(d.key, d.px, d.n); else if (!this.c.has(d.key)) { const g = new T.BufferGeometry(); for (const n in d.at) g.setAttribute(n, new T.BufferAttribute(...d.at[n])); g.setIndex(new T.BufferAttribute(d.ix, 1)); if (d.key[0] !== 'r') g.boundingSphere = new T.Sphere(new T.Vector3(0, .9, 0), 2.2); this.c.set(d.key, g); this.dirty = (this.dirty || 0) + 1; } this.pump(); this.wake(); }; this.w.push(w); }
+    } catch { this.w = []; } }
+  slim() { while (this.w.length > 1 && !this.w[this.w.length - 1].n) this.w.pop().terminate(); } // ปั้นชุดใหญ่เสร็จแล้ว เหลือไว้ตัวเดียวพอ คืนหน่วยความจำให้มือถือ
+  wake() { const l = this.wk; this.wk = []; for (const f of l) f(); }
+  job(kind, id, near) { // ระดับ: true ใกล้ · false ไกล · 'low' ตัวเล็กบนจอ · 'sh' เงากับเงาสะท้อนเท่านั้น
+    const o = this.o, v = near === 'low' ? 2 : near === 'sh' ? 3 : near ? 0 : 1; return { key: kind + id + 'nfls'[v], kind, id, a: (kind === 'b' ? [o.near, o.far, 2.7, 4.2] : kind === 'h' ? [o.hn, o.hf, 3.2, 5] : [1, 1.7, 2.1, 3])[v], b: [o.layers, 2, 1, 1][v] };
   }
-  pump(idle = true) { if (this.w) { while (this.q.length && this.fly.size < 2) { const j = this.q.shift(); this.fly.set(j.key, j); this.w.postMessage({ key: j.key, kind: j.kind, id: j.id, a: j.a, b: j.b }); } return false; } if (!idle) return false; const j = this.q.shift(); if (!j) return false; j.mk(); this.dirty = (this.dirty || 0) + 1; return true; }
-  *warm(list) { // เตรียมของหนักไว้ทีละชิ้นระหว่างอยู่หน้าเมนู พอกดเริ่มจะได้เข้าสนามทันที
-    const o = this.o; for (const n of [false, 'low']) { this.geo('b', 1, n); yield; this.geo('b', 0, n); yield; } for (const gk of [0, 1]) { bodyNormal(!!gk, o.nm || o.body); yield; } for (const L of list) { headTex(L, o.head); yield; for (const n of [false, 'low']) { this.geo('h', L.face, n); this.geo('r', L.hair, n); yield; } headNormal(L.face, min(512, o.head)); yield; }
+  mk(j) { if (this.has(j)) return; if (j.kind === 'hb') { headTex(j.L, this.o.head); return; } if (j.kind === 'nb') bodyNormal(!!j.id, j.a); else if (j.kind === 'nh') headNormal(j.a); else this.c.set(j.key, j.kind === 'b' ? buildBody(j.a, !!j.id) : j.kind === 'h' ? buildHead(FACE[j.id], j.a) : buildHair(j.id, j.a, j.b)); }
+  has(j) { return this.c.has(j.key) || hasBump(j.key) || j.kind === 'hb' && (hasFace(j.key) || heads.has(headKey(j.L, this.o.head))); }
+  face(L) { const n = this.o.head / 2; return { key: faceKey(L, n), kind: 'hb', id: 0, a: n, L }; }
+  geo(kind, id, near) { // ยังไม่มีแบบที่ขอ → ใช้แบบไกลไปก่อนแล้วเข้าคิวปั้น
+    const j = this.job(kind, id, near), g = this.c.get(j.key); if (g) return g; if (near === false || near === 'sh' || near === 'low' && !this.w.length) { this.mk(j); return this.c.get(j.key); }
+    if (!this.fly.has(j.key) && !this.q.some(q => q.key === j.key)) this.q.push(j); return this.geo(kind, id, false);
+  }
+  pump(idle = true) { if (this.w.length) { while (this.q.length) { const w = this.w.reduce((a, b) => b.n < a.n ? b : a); if (w.n > 1) break; const j = this.q.shift(); if (this.has(j) || this.fly.has(j.key)) continue; j.w = w; w.n++; this.fly.set(j.key, j); w.postMessage({ key: j.key, kind: j.kind, id: j.id, a: j.a, b: j.b, L: j.L }); } return false; } if (!idle) return false; const j = this.q.shift(); if (!j) return false; this.mk(j); this.dirty = (this.dirty || 0) + 1; return true; }
+  parts(list, lv = [false, 'low', 'sh']) { // ชิ้นส่วนทั้งหมดที่คนกลุ่มนี้ต้องใช้ เรียงจากชิ้นที่ปั้นนานสุด
+    const o = this.o, m = new Map(), add = j => m.set(j.key, j), bn = o.nm || o.body, hn = min(512, o.head); for (const L of list) { const gk = L.gk ? 1 : 0; add({ key: `nb${gk}:${bn}`, kind: 'nb', id: gk, a: bn }); for (const n of lv) { add(this.job('b', gk, n)); add(this.job('h', L.face, n)); add(this.job('r', L.hair, n)); } add(this.face(L)); } add({ key: 'nh:' + hn, kind: 'nh', id: 0, a: hn });
+    return [...m.values()].filter(j => !this.has(j)).sort((a, b) => BP[a.kind] - BP[b.kind]);
+  }
+  ask(js) { for (const j of js) if (!this.has(j) && !this.fly.has(j.key) && !this.q.some(q => q.key === j.key)) this.q.push(j); this.pump(false); }
+  async need(js, rest) { this.ask(js); while (!js.every(j => this.has(j))) { if (this.w.length) await new Promise(r => this.wk.push(r)); else { this.mk(js.find(j => !this.has(j))); await rest(); } } } // รอจนครบ: มี worker = รอเฉย ๆ, ไม่มี = ปั้นเองทีละชิ้นแล้วพักให้จอขยับ
+  *warm(list) { // เตรียมของหนักไว้ทีละชิ้นระหว่างอยู่หน้าเมนู พอกดเริ่มจะได้เข้าสนามทันที (คืน 1 = กำลังรอ worker)
+    this.ask(this.parts(list)); for (const L of list) yield* this.head(L); for (const j of this.parts(list)) while (!this.has(j)) { if (this.w.length) yield 1; else { this.mk(j); yield 0; } }
+  }
+  *head(L) { // หน้าคน: worker คิดสีผิว เธรดหลักวาดตา คิ้ว ปาก ทับ
+    const j = this.face(L); this.ask([j]); while (this.w.length && !this.has(j)) yield 1; headTex(L, this.o.head); yield 0;
   }
   owns(g) { if (g.keep) return true; for (const v of this.c.values()) if (v === g) return true; return false; }
   make(kit, L) {
-    if (this.real && R3.ok) return makeReal(kit, L, bodyTex(kit, L, this.o.body, this.o.keep || 24)); const o = this.o, flow = { value: new T.Vector4(0, 0, 0, 0) }, bones = makeSkeleton(), sk = new T.Skeleton(bones), body = new T.SkinnedMesh(this.geo('b', kit.gk ? 1 : 0), bodyMat(bodyTex(kit, L, o.body, o.keep || 24), bodyNormal(!!kit.gk, o.nm || o.body), flow, [new T.Color(kit.collar), new T.Color(kit.b)])), head = new T.SkinnedMesh(this.geo('h', L.face), headMat(headTex(L, o.head), headNormal(L.face, min(512, o.head)))), hair = new T.Mesh(this.geo('r', L.hair), hairMat(L, HC(L.hair)));
+    if (this.real && R3.ok) return makeReal(kit, L, bodyTex(kit, L, this.o.body, this.o.keep || 24)); const o = this.o, flow = { value: new T.Vector4(0, 0, 0, 0) }, bones = makeSkeleton(), sk = new T.Skeleton(bones), body = new T.SkinnedMesh(this.geo('b', kit.gk ? 1 : 0), bodyMat(bodyTex(kit, L, o.body, o.keep || 24), bodyNormal(!!kit.gk, o.nm || o.body), flow, [new T.Color(kit.collar), new T.Color(kit.b)])), head = new T.SkinnedMesh(this.geo('h', L.face), headMat(headTex(L, o.head), headNormal(min(512, o.head)))), hair = new T.Mesh(this.geo('r', L.hair), hairMat(L, HC(L.hair)));
     body.add(bones[0]); body.updateMatrixWorld(true); body.bind(sk); head.bind(sk, body.bindMatrix); bones[BN.head].add(hair); const g = new T.Group(); g.add(body, head); g.scale.set(...L.sz); for (const m of [body, head, hair]) { m.receiveShadow = true; m.frustumCulled = false; }
-    const lm = m => new T.MeshLambertMaterial({ map: m.map, color: m.color, vertexColors: true }), lb = new T.SkinnedMesh(this.geo('b', kit.gk ? 1 : 0, 'low'), lm(body.material)), lh = new T.SkinnedMesh(this.geo('h', L.face, 'low'), lm(head.material)), lr = new T.Mesh(this.geo('r', L.hair, 'low'), lm(hair.material)); lb.bind(sk, body.bindMatrix); lh.bind(sk, body.bindMatrix); bones[BN.head].add(lr); g.add(lb, lh); for (const m of [lb, lh, lr]) { m.frustumCulled = false; m.castShadow = true; m.layers.set(1); } // หุ่นเบา: เงาและเงาสะท้อนเท่านั้น
-    const p = { shadow: low => { for (const m of [lb, lh, lr]) m.castShadow = low; for (const m of [body, head, hair]) m.castShadow = !low; }, g, m: body, head, hair, b: bones, flow, k: L.sz[1], L, near: null }; p.lod = near => { if (p.near === near && p.dv === this.dirty) return; p.near = near; p.dv = this.dirty; const l = near || (this.lite ? 'low' : false); body.geometry = this.geo('b', kit.gk ? 1 : 0, l); head.geometry = this.geo('h', L.face, l); hair.geometry = this.geo('r', L.hair, l); }; p.lod(false);
+    const lm = m => new T.MeshLambertMaterial({ map: m.map, color: m.color, vertexColors: true }), lb = new T.SkinnedMesh(this.geo('b', kit.gk ? 1 : 0, 'sh'), lm(body.material)), lh = new T.SkinnedMesh(this.geo('h', L.face, 'sh'), lm(head.material)), lr = new T.Mesh(this.geo('r', L.hair, 'sh'), lm(hair.material)); lb.bind(sk, body.bindMatrix); lh.bind(sk, body.bindMatrix); bones[BN.head].add(lr); g.add(lb, lh); for (const m of [lb, lh, lr]) { m.frustumCulled = false; m.castShadow = true; m.layers.set(1); } // หุ่นเบา: เงาและเงาสะท้อนเท่านั้น
+    const p = { g, m: body, head, hair, b: bones, flow, k: L.sz[1], L, near: null }; p.lod = near => { if (p.near === near && p.dv === this.dirty) return; p.near = near; p.dv = this.dirty; const l = near === 'low' || !near && this.lite ? 'low' : near; body.geometry = this.geo('b', kit.gk ? 1 : 0, l); head.geometry = this.geo('h', L.face, l); hair.geometry = this.geo('r', L.hair, l); }; p.lod(false);
     let fz = 0, fx = 0; p.wind = (r, dt, t) => { const sn = Math.sin(r.h), cs = Math.cos(r.h), vf = r.vx * sn + r.vz * cs, vl = r.vx * cs - r.vz * sn, v = Math.hypot(r.vx, r.vz), k = 1 - Math.exp(-dt * 7); fz += (vf * .0021 - fz) * k; fx += (vl * .0021 - fx) * k; flow.value.set(t * (5 + v * 1.6), min(.0075, .0012 + v * .001), fz, fx); };
     return p;
   }

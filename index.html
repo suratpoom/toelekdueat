@@ -11,7 +11,7 @@ html,body{height:100%;overflow:hidden;background:var(--ink);color:#fff;font:500 
 [hidden]{display:none!important}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button,input{font:inherit;color:inherit;border:0;border-radius:0}button{cursor:pointer;background:none}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#load{position:fixed;inset:0;z-index:20;background:var(--red);display:grid;place-content:center;text-align:center}#load b{font-size:clamp(40px,10vw,84px);line-height:1.05}
+#load{position:fixed;inset:0;z-index:20;background:var(--red);display:grid;place-content:center;text-align:center}#load b{font-size:clamp(40px,10vw,84px);line-height:1.05}#load.bg{z-index:1;background:var(--deep);place-content:center end;padding:0 max(24px,calc((100vw - 460px)/2 - 70px)) 0 0;transition:opacity .4s}#load.bg b{display:none}#load.off{opacity:0;pointer-events:none}@media(max-aspect-ratio:1/1){#load.bg{place-content:start center;padding:calc(120px + var(--st)) 0 0}}
 /* เมนู */
 #menu{position:fixed;inset:0;z-index:5;display:flex;pointer-events:none}
 .scr{pointer-events:auto;width:min(460px,56vw);height:100%;overflow-y:auto;background:var(--red);padding:calc(20px + var(--st)) 28px calc(20px + var(--sb)) calc(28px + var(--sl));display:flex;flex-direction:column;gap:12px;clip-path:polygon(0 0,100% 0,calc(100% - 34px) 100%,0 100%);padding-right:52px;touch-action:pan-y;scrollbar-width:none}
@@ -75,7 +75,8 @@ label{display:grid;gap:4px;font-size:15px}input{background:var(--deep);color:#ff
 @media(prefers-reduced-motion:reduce){#bU.rdy{animation:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" crossorigin><link rel="modulepreload" href="src/main.js"><link rel="modulepreload" href="src/sim.js"><link rel="modulepreload" href="src/view.js"><link rel="modulepreload" href="src/looks.js"><link rel="modulepreload" href="src/paint.js"><link rel="modulepreload" href="src/arena.js"><link rel="modulepreload" href="src/net.js"><link rel="modulepreload" href="src/netball.js"><link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/player.js"><link rel="modulepreload" href="src/body.js"><link rel="modulepreload" href="src/anim.js"><link rel="modulepreload" href="src/post.js">
+<script>try{window.__gw=[...Array((navigator.hardwareConcurrency||2)>3?2:1)].map(()=>{const w=new Worker('src/geo.worker.js',{type:'module'});w.onmessage=()=>{w.ok=1};w.onerror=()=>{w.bad=1};return w})}catch(e){}</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" crossorigin><link rel="modulepreload" href="src/main.js"><link rel="modulepreload" href="src/sim.js"><link rel="modulepreload" href="src/view.js"><link rel="modulepreload" href="src/looks.js"><link rel="modulepreload" href="src/paint.js"><link rel="modulepreload" href="src/bump.js"><link rel="modulepreload" href="src/arena.js"><link rel="modulepreload" href="src/net.js"><link rel="modulepreload" href="src/netball.js"><link rel="modulepreload" href="src/audio.js"><link rel="modulepreload" href="src/player.js"><link rel="modulepreload" href="src/body.js"><link rel="modulepreload" href="src/anim.js"><link rel="modulepreload" href="src/post.js">
 </head><body>
 <canvas id="c"></canvas>
 <div id="load"><b>โต๊ะเล็กเดือด</b><p>กำลังเปิดไฟสนาม</p></div>
