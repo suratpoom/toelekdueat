@@ -46,7 +46,7 @@ function faceMat(k, L) {
     Object.assign(s.uniforms, { uK: { value: rel(L.skin, MU[k], .04, 1.6) }, uH: { value: hc }, uB: { value: L.beardC ? lin(L.beardC) : hc.clone().multiplyScalar(.7) }, uW: { value: new T.Vector4(...(BEARD[L.beard | 0] || BEARD[0])) }, uL: { value: mh }, uO: { value: R3.t['h' + (1 - k)] }, uR: { value: new T.Vector3(mo.r / ot.r, mo.g / ot.g, mo.b / ot.b) }, uG: { value: new T.Vector4(...sh) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uG;').replace('#include <begin_vertex>', '#include <begin_vertex>\n{float h=smoothstep(1.55,1.62,position.y),u=smoothstep(1.66,1.74,position.y);transformed.x*=1.+h*mix(uG.y,uG.z,u);vec2 q=(position.xy-vec2(0.,1.652))/vec2(.016,.024);transformed.z+=uG.w*exp(-dot(q,q))*step(.09,position.z);}');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uK,uH,uB,uR;uniform vec4 uW,uG;uniform float uL;uniform sampler2D uO;float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}')
-      .replace('#include <color_fragment>', `float hr=texture2D(normalMap,vNormalMapUv).b,ey=step(vMapUv.y,.42)*step(vMapUv.x,.37);vec2 fp=vec2(abs(vMapUv.x*800.-400.),800.-vMapUv.y*800.);${k ? 'float lk=max(step(90.,vMapUv.x*800.)*step(fp.y,600.+(vMapUv.x*800.-95.)*.65)*ey,step(vMapUv.y,.31)*step(.42,vMapUv.x));hr=max(hr,lk);ey*=1.-lk;' : ''}
+      .replace('#include <color_fragment>', `vec2 px=vec2(vMapUv.x,1.-vMapUv.y)*800.;float xm=min(px.x,800.-px.x),nb=step(xm<300.?494.+(xm-75.)*.41:612.,px.y);float hr=texture2D(normalMap,vNormalMapUv).b,ey=step(px.x,296.)*nb;vec2 fp=vec2(abs(px.x-400.),px.y);${k ? 'float lk=nb*max(step(90.,px.x)*step(px.y,600.+(px.x-95.)*.65)*ey,step(336.,px.x));hr=max(hr,lk);ey*=1.-lk;' : ''}
 float fw=(1.-smoothstep(80.,125.,fp.x))*smoothstep(150.,190.,fp.y)*(1.-smoothstep(360.,400.,fp.y))*uG.x;diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uO,vMapUv).rgb*uR,fw);
 float lm=dot(diffuseColor.rgb,vec3(.21,.72,.07));vec3 hC=uH*clamp(lm/uL,.25,1.9),sC=diffuseColor.rgb*uK;
 vec2 lp=(fp-vec2(0.,322.))/vec2(38.,15.),rg=(fp-vec2(0.,335.))/vec2(56.,50.),cn=(fp-vec2(0.,366.))/vec2(40.,26.);float li=1.-smoothstep(.75,1.15,length(lp)),yl=mix(352.,262.,smoothstep(50.,160.,fp.x)),fu=smoothstep(yl-8.,yl+16.,fp.y)*(1.-smoothstep(388.,424.,fp.y))*(1.-smoothstep(168.,186.,fp.x)),go=(1.-smoothstep(.8,1.06,length(rg)))*smoothstep(287.,297.,fp.y),ch=1.-smoothstep(.75,1.1,length(cn));
@@ -55,7 +55,7 @@ float SK=(1.-ey)*(1.-hr)*(1.-bd);diffuseColor.rgb=mix(mix(mix(sC,uB*(.7+.6*lm/(l
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.52,.92,max(hr,bd)),.14,ey);')
       .replace('#include <normal_fragment_maps>', 'vec3 mapN=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;mapN.z=sqrt(max(.04,1.-dot(mapN.xy,mapN.xy)));normal=normalize(tbn*mapN);')
       .replace('#include <opaque_fragment>', RIM + SSS + 'outgoingLight=mix(outgoingLight,min(outgoingLight,diffuseColor.rgb*2.4),hr);\n#include <opaque_fragment>');
-  }; m.customProgramCacheKey = () => 'rf6' + k; return m;
+  }; m.customProgramCacheKey = () => 'rf7' + k; return m;
 }
 function lockMat(L) { // เส้นเดรด: ใช้น้ำหนักสว่างมืดจากภาพ ใส่สีผมที่เลือก
   const m = new T.MeshStandardMaterial({ map: R3.t.x1, alphaTest: .4, side: T.DoubleSide, roughness: .95, envMapIntensity: .3 });
