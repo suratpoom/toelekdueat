@@ -34,9 +34,10 @@ export class View {
   man({ kit, L }, i) { // สร้างนักบอลหนึ่งคนลงฉาก
     const p = this.S.p[i], { name, num } = L, pl = this.cast.make(kit, L), { g, b } = pl; this.sc.add(g);
     const ice = new T.Mesh(this.iceG ??= iceGeo(), new T.MeshStandardMaterial({ color: '#bfeeff', transparent: true, opacity: .42, roughness: .06, metalness: .1, envMapIntensity: 2.2, flatShading: true, depthWrite: false })); ice.visible = false; ice.position.y = .95; g.add(ice);
-    return Object.assign(pl, { rig: new Rig(b), ice, name, num, r: { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0 } });
+    return Object.assign(pl, { rig: Object.assign(new Rig(b), { mo: !!pl.real }), ice, name, num, r: { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0 } });
   }
-  dress(i) { const o = this.pp[i]; this.pp[i] = this.man(roster(this.S, this.names)[i], i); this.pp[i].r = o.r; this.sc.remove(o.g); this.trash(o.g); } // เปลี่ยนหน้าตาคนเดียว ไม่ต้องสร้างฉากใหม่
+  dress(i) { const o = this.pp[i]; this.pp[i] = this.man(roster(this.S, this.names)[i], i); this.pp[i].r = o.r; this.sc.remove(o.g); this.trash(o.g); }
+  real(on) { if (this.cast.real === on) return; this.cast.real = on; this.shp = null; if (this.pp && this.S) this.pp.forEach((_, i) => this.dress(i)); } // สลับภาพปกติ/สมจริงได้ระหว่างเกม // เปลี่ยนหน้าตาคนเดียว ไม่ต้องสร้างฉากใหม่
   match(S, names, me) { // เริ่มแมตช์ใหม่
     this.free(); this.old = this.sc; // ฉากเก่าทิ้งหลังวาดฉากใหม่เฟรมแรก การ์ดจอจะได้ใช้ shader เดิมต่อ ไม่ต้องคอมไพล์ใหม่
     const sc = this.sc = new T.Scene(); const vn = venueOf(S.cfg); setTeams(S.cfg); if (this.envV !== vn) { this.env?.dispose(); this.env = envMap(this.r, vn); this.envV = vn; } sc.background = new T.Color(vn.bg); sc.fog = new T.Fog(...vn.fog); sc.environment = this.env; sc.environmentIntensity = .5; this.S = S; this.names = names;

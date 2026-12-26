@@ -1,6 +1,7 @@
 // ท่าทาง: คำนวณจากกลไกการวิ่ง/เตะจริง (เท้าล็อกพื้น, เข่าพับตอนเหวี่ยง, แขนสวนขา, สะโพกนำเข่าตาม) แล้วแก้ข้อต่อด้วย IK
 import * as T from 'three';
 import { D, BN } from './body.js';
+import { gaitAt } from './real.js';
 import { A, DUR, TC, gaitFreq, angd } from './sim.js';
 const { sin, cos, PI, min, max, abs, hypot, sign } = Math, TAU = PI * 2;
 const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, L = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -49,6 +50,7 @@ export class Rig {
       // แขนสวนขา
       const a = AR[s], c = s ? C : -C, am = tab(AAMP, v) * (drib ? .72 : 1) * max(.35, abs(vf)); o[a] = tab(AOFF, v) + am * c * w + crouch * 2 + gk * .16 + st * .14; o[a + 1] = tab(AAB, v) + drib * .3 + abs(lt) * 1.1 + ready * (1 - w) * .3 + gk * .3 + st * .12; o[a + 2] = .2 + .13 * w * max(0, c); o[a + 3] = tab(ELB, v) * (drib ? .8 : 1) + .28 * c * w + ready * .4 * (1 - w) + gk * .75 + st * .1;
     }
+    if (this.mo && !p.gk) this.mocap(o, v, vf, lt, lf, ph, w, own, drib, slow);
     this.feet(o, r, p, v, vl, vf, wid, w, ph, duty, dt, sh, ch);
     if (w < 1 && !drib && !p.act) { // ยืนให้มีชีวิต: ถ่ายน้ำหนัก หายใจ เท้าเอวตอนบอลตาย
       const k = 1 - w, q = time * .7 + this.br; o[0] += .022 * sin(q) * k * (1 - ready); o[5] += .03 * sin(q) * k; o[8] -= .04 * sin(q) * k; o[7] += .012 * sin(time * 1.9 + this.br) * k; if (S.m.phase !== 1 && !p.gk && i % 3 === 1) for (const s of [0, 1]) { const a = AR[s]; o[a] = L(o[a], -.42, k); o[a + 1] = L(o[a + 1], .72, k); o[a + 2] = L(o[a + 2], .75, k); o[a + 3] = L(o[a + 3], 1.55, k); }
@@ -65,6 +67,12 @@ export class Rig {
     if (this.offT < 1) { this.offT = min(1, this.offT + dt / .15); const k = (1 - this.offT) ** 2 * (1 + 2 * this.offT); for (let q = 0; q < NP; q++) o[q] += this.off[q] * k; }
     this.prev.set(o); this.init = true; this.solve(o); this.hands(o, r, p, ball, own && S.b.hold && p.act !== A.LOB, dt); this.fc = cl((o[FT[0] + 2] - o[FT[1] + 2]) / .62, -1, 1);
     if (p.act) for (const s of [0, 1]) this.plant(s, r, sh, ch, o[FT[s]], o[FT[s] + 2], r.h + o[FT[s] + 4]); // จบท่าแล้วเดินต่อจากเท้าที่วางอยู่จริง
+  }
+  // ท่าเดิน/วิ่งจากคนจริง ทับท่าคำนวณเฉพาะตอนวิ่งไปข้างหน้า · ก้าวสั้นยาวตามความเร็วจริงในเกม เท้าจึงไม่ไถล
+  mocap(o, v, vf, lt, lf, ph, w, own, drib, slow) {
+    const m = ss(.55, .9, vf) * ss(.7, 1.5, v); if (m <= 0) return; const q = gaitAt(ph, v), st = v / gaitFreq(v, own), X = (k, x) => { o[k] = L(o[k], x, m); }, ab = drib * .14 + abs(lt) * 1.1;
+    X(0, q[0] + lt * .42); X(1, q[1] - drib * .03 - abs(lt) * .1); X(2, q[2] + lf * .34); X(3, q[3]); X(4, q[4] + lf * .4); X(5, q[5] - lt * .55); X(6, q[6]); X(7, q[7] + lf * .3); X(8, q[8] - lt * .35);
+    for (const s of [0, 1]) { const f = FT[s], c = 9 + 6 * s, a = AR[s], d = 21 + 4 * s; if (!slow) { X(f, q[c]); X(f + 1, q[c + 1]); X(f + 2, q[c + 2] * st); X(f + 3, q[c + 3]); X(f + 4, (s ? 1 : -1) * .1); X(f + 6, q[c + 4]); X(f + 7, q[c + 5]); } X(a, q[d]); X(a + 1, q[d + 1] + ab); X(a + 2, q[d + 2]); X(a + 3, q[d + 3]); }
   }
   start(p, r, o, toL) { // จำเท้าที่เหยียบอยู่ตอนเริ่มท่า + ระยะที่ลูกจะผ่านข้างตัว
     this.pf = [0, 1].map(s => { const f = FT[s], sh = sin(r.h), ch = cos(r.h); return [r.x + o[f] * ch + o[f + 2] * sh, r.z - o[f] * sh + o[f + 2] * ch]; }); const a = p.act;

@@ -1,6 +1,7 @@
 // ประกอบนักเตะ: ตัวตนรายคน + วัสดุผิว/ผ้า/ผม + โมเดลใกล้-ไกล
 import * as T from 'three';
 import { buildBody, buildHead, buildHair, makeSkeleton, FACE, BN, D } from './body.js';
+import { R3, makeReal } from './real.js';
 import { paintBody, paintHead, bodyNormal, headNormal, SKINS } from './paint.js';
 export { KITS, GKK } from './looks.js';
 // ตัวตน: หน้า ผิว ผม เครา รอยสัก ของใส่ รองเท้า สัดส่วน (กว้าง สูง หนา)
@@ -61,9 +62,9 @@ export class Cast {
   *warm(list) { // เตรียมของหนักไว้ทีละชิ้นระหว่างอยู่หน้าเมนู พอกดเริ่มจะได้เข้าสนามทันที
     const o = this.o; for (const n of [false, 'low']) { this.geo('b', 1, n); yield; this.geo('b', 0, n); yield; } for (const gk of [0, 1]) { bodyNormal(!!gk, o.nm || o.body); yield; } for (const L of list) { headTex(L, o.head); yield; for (const n of [false, 'low']) { this.geo('h', L.face, n); this.geo('r', L.hair, n); yield; } headNormal(L.face, min(512, o.head)); yield; }
   }
-  owns(g) { for (const v of this.c.values()) if (v === g) return true; return false; }
+  owns(g) { if (g.keep) return true; for (const v of this.c.values()) if (v === g) return true; return false; }
   make(kit, L) {
-    const o = this.o, flow = { value: new T.Vector4(0, 0, 0, 0) }, bones = makeSkeleton(), sk = new T.Skeleton(bones), body = new T.SkinnedMesh(this.geo('b', kit.gk ? 1 : 0), bodyMat(bodyTex(kit, L, o.body, o.keep || 24), bodyNormal(!!kit.gk, o.nm || o.body), flow, [new T.Color(kit.collar), new T.Color(kit.b)])), head = new T.SkinnedMesh(this.geo('h', L.face), headMat(headTex(L, o.head), headNormal(L.face, min(512, o.head)))), hair = new T.Mesh(this.geo('r', L.hair), hairMat(L, HC(L.hair)));
+    if (this.real && R3.ok) return makeReal(kit, L, bodyTex(kit, L, this.o.body, this.o.keep || 24)); const o = this.o, flow = { value: new T.Vector4(0, 0, 0, 0) }, bones = makeSkeleton(), sk = new T.Skeleton(bones), body = new T.SkinnedMesh(this.geo('b', kit.gk ? 1 : 0), bodyMat(bodyTex(kit, L, o.body, o.keep || 24), bodyNormal(!!kit.gk, o.nm || o.body), flow, [new T.Color(kit.collar), new T.Color(kit.b)])), head = new T.SkinnedMesh(this.geo('h', L.face), headMat(headTex(L, o.head), headNormal(L.face, min(512, o.head)))), hair = new T.Mesh(this.geo('r', L.hair), hairMat(L, HC(L.hair)));
     body.add(bones[0]); body.updateMatrixWorld(true); body.bind(sk); head.bind(sk, body.bindMatrix); bones[BN.head].add(hair); const g = new T.Group(); g.add(body, head); g.scale.set(...L.sz); for (const m of [body, head, hair]) { m.receiveShadow = true; m.frustumCulled = false; }
     const lm = m => new T.MeshLambertMaterial({ map: m.map, color: m.color, vertexColors: true }), lb = new T.SkinnedMesh(this.geo('b', kit.gk ? 1 : 0, 'low'), lm(body.material)), lh = new T.SkinnedMesh(this.geo('h', L.face, 'low'), lm(head.material)), lr = new T.Mesh(this.geo('r', L.hair, 'low'), lm(hair.material)); lb.bind(sk, body.bindMatrix); lh.bind(sk, body.bindMatrix); bones[BN.head].add(lr); g.add(lb, lh); for (const m of [lb, lh, lr]) { m.frustumCulled = false; m.castShadow = true; m.layers.set(1); } // หุ่นเบา: เงาและเงาสะท้อนเท่านั้น
     const p = { shadow: low => { for (const m of [lb, lh, lr]) m.castShadow = low; for (const m of [body, head, hair]) m.castShadow = !low; }, g, m: body, head, hair, b: bones, flow, k: L.sz[1], L, near: null }; p.lod = near => { if (p.near === near && p.dv === this.dirty) return; p.near = near; p.dv = this.dirty; const l = near || (this.lite ? 'low' : false); body.geometry = this.geo('b', kit.gk ? 1 : 0, l); head.geometry = this.geo('h', L.face, l); hair.geometry = this.geo('r', L.hair, l); }; p.lod(false);
