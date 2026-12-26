@@ -1,7 +1,7 @@
 // ภาพสมจริง (เลือกเปิดเอง): หุ่นคนจริงจาก Microsoft Rocketbox (MIT) ดัดเข้าโครงกระดูกของเกม ใส่ชุดทีมเดิม + ท่าเดิน/วิ่งจากคนจริง
 import * as T from 'three';
 import { makeSkeleton, BN, D } from './body.js';
-export const R3 = { ok: false, g: null, gait: null, t: {}, wait: null };
+export const R3 = { ok: false, g: null, gait: null, kick: null, t: {}, wait: null };
 const DIR = new URL('../assets/', import.meta.url), TY = { i2: Int16Array, i1: Int8Array, u2: Uint16Array, u1: Uint8Array };
 export function loadReal(r) { // โหลดครั้งเดียว ราว 1 MB เฉพาะคนที่เปิดใช้
   return R3.wait ??= (async () => {
@@ -12,7 +12,7 @@ export function loadReal(r) { // โหลดครั้งเดียว ร�
       const g = new T.BufferGeometry(), m = h.m[k]; for (const a in m) { const v = get(m[a]), s = m[a][3]; if (a === 'index') g.setIndex(new T.BufferAttribute(v, 1)); else if (a === 'position') g.setAttribute(a, new T.BufferAttribute(Float32Array.from(v, x => x / 16000), 3)); else if (a === 'pt') g.setAttribute(a, new T.BufferAttribute(Float32Array.from(v), 1)); else g.setAttribute(a, new T.BufferAttribute(v, s, a !== 'skinIndex')); }
       g.boundingSphere = new T.Sphere(new T.Vector3(0, .9, 0), 2.2); g.keep = true; if (k === 'x1') { g.translate(-D.head[0], -D.head[1], -D.head[2]); g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); } R3.g[k] = g;
     }
-    R3.gait = { v: h.gait.v, st: h.gait.stride, d: Float32Array.from(get(h.gait.d), x => x / 8000) }; R3.ok = true;
+    R3.gait = { v: h.gait.v, st: h.gait.stride, d: Float32Array.from(get(h.gait.d), x => x / 8000) }; if (h.kick) R3.kick = { ...h.kick, d: Float32Array.from(get(h.kick.d), x => x / 8000) }; R3.ok = true;
   })().catch(e => { R3.wait = null; throw e; });
 }
 // ---------- ท่าวิ่งจากคนจริง: 4 ความเร็ว × 32 จังหวะ × 29 ค่า ----------
@@ -20,6 +20,12 @@ const GN = 32, GP = 29, Q = new Float32Array(GP + 1);
 export function gaitAt(ph, v) {
   const G = R3.gait, V = G.v; let i = 0; while (i < 2 && v > V[i + 1]) i++; const k = Math.min(1, Math.max(0, (v - V[i]) / (V[i + 1] - V[i]))), x = (ph - Math.floor(ph)) * GN, a = Math.floor(x) % GN, w = x - Math.floor(x), w2 = w * w, w3 = w2 * w, c = [(-w + 2 * w2 - w3) / 2, (2 - 5 * w2 + 3 * w3) / 2, (w + 4 * w2 - 3 * w3) / 2, (w3 - w2) / 2];
   for (let p = 0; p < GP; p++) { let s = 0; for (let q = 0; q < 4; q++) { const j = ((a + q - 1 + GN) % GN) * GP + p; s += c[q] * (G.d[i * GN * GP + j] * (1 - k) + G.d[(i + 1) * GN * GP + j] * k); } Q[p] = s; } Q[GP] = G.st[i] * (1 - k) + G.st[i + 1] * k; return Q;
+}
+// ---------- ท่าเตะจากคนจริง (CMU Mocap): 0 ยิงเต็มแรง 1 ยิงเลียด 2 เปิดโด่ง · 26 จังหวะ × 30 ค่า · u = วินาทีนับจากเท้าโดนบอล ----------
+const KP = 30;
+export function kickAt(c, u, Q) {
+  const G = R3.kick, n = G.n, x = Math.min(n - 1.001, Math.max(0, (u - G.t0) / G.dt)), a = Math.floor(x), w = x - a, w2 = w * w, w3 = w2 * w, k = [(-w + 2 * w2 - w3) / 2, (2 - 5 * w2 + 3 * w3) / 2, (w + 4 * w2 - 3 * w3) / 2, (w3 - w2) / 2], at = q => (c * n + Math.min(n - 1, Math.max(0, a + q - 1))) * KP;
+  const i0 = at(0), i1 = at(1), i2 = at(2), i3 = at(3), d = G.d; for (let p = 0; p < KP; p++) Q[p] = d[i0 + p] * k[0] + d[i1 + p] * k[1] + d[i2 + p] * k[2] + d[i3 + p] * k[3]; return Q;
 }
 // ---------- วัสดุ ----------
 const lin = c => new T.Color(c), MU = [[.8118, .5608, .451], [.6941, .451, .3137]], MH = [[.2314, .1569, .1059], [.0627, .0431, .0314]], rel = (hex, mu, lo, hi) => { const a = new T.Color(hex), b = new T.Color().setRGB(...mu, T.SRGBColorSpace); return new T.Vector3(...['r', 'g', 'b'].map(k => Math.min(hi, Math.max(lo, a[k] / b[k])))); };

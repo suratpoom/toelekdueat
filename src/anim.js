@@ -1,7 +1,7 @@
 // ท่าทาง: คำนวณจากกลไกการวิ่ง/เตะจริง (เท้าล็อกพื้น, เข่าพับตอนเหวี่ยง, แขนสวนขา, สะโพกนำเข่าตาม) แล้วแก้ข้อต่อด้วย IK
 import * as T from 'three';
 import { D, BN } from './body.js';
-import { gaitAt } from './real.js';
+import { gaitAt, kickAt, R3 } from './real.js';
 import { A, DUR, TC, gaitFreq, angd } from './sim.js';
 const { sin, cos, PI, min, max, abs, hypot, sign } = Math, TAU = PI * 2;
 const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, L = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -22,6 +22,7 @@ function footPath(p, v, duty, len) {
 const kf = (t, a) => { if (t <= a[0][0]) return a[0][1]; for (let i = 1; i < a.length; i++) if (t < a[i][0]) return L(a[i - 1][1], a[i][1], ss(a[i - 1][0], a[i][0], t)); return a[a.length - 1][1]; };
 const env = (t, i, o, d) => ss(0, i, t) * (1 - ss(d - o, d, t));
 
+const KA = new Float32Array(30), KB = new Float32Array(30); // ท่าเตะ: ตอนนี้ / ตอนโดนบอล
 export class Rig {
   constructor(bones) { this.b = bones; this.o = new Float32Array(NP); this.off = new Float32Array(NP); this.prev = new Float32Array(NP); this.offT = 1; this.la = -1; this.ax = 0; this.az = 0; this.hy = 0; this.hp = 0; this.w = 0; this.init = false; this.br = Math.random() * 9; this.fs = [0, 1].map(() => ({ x: 0, z: 0, y: 0, t: -1, fx: 0, fz: 0, fy: 0, tl: 9, m: 0, ex: 0, ez: 0, on: false, lx: 0, lz: 0 })); this.fc = 0; this.slow = true; this.fr = false; }
   // r: {x,z,h,vx,vz}, p: สถานะจาก sim, ball: {x,y,z}, own, m: match, i: ลำดับ
@@ -74,8 +75,16 @@ export class Rig {
     X(0, q[0] + lt * .42); X(1, q[1] - drib * .03 - abs(lt) * .1); X(2, q[2] + lf * .34); X(3, q[3]); X(4, q[4] + lf * .4); X(5, q[5] - lt * .55); X(6, q[6]); X(7, q[7] + lf * .3); X(8, q[8] - lt * .35);
     for (const s of [0, 1]) { const f = FT[s], c = 9 + 6 * s, a = AR[s], d = 21 + 4 * s; if (!slow) { X(f, q[c]); X(f + 1, q[c + 1]); X(f + 2, q[c + 2] * st); X(f + 3, q[c + 3]); X(f + 4, (s ? 1 : -1) * .1); X(f + 6, q[c + 4]); X(f + 7, q[c + 5]); } X(a, q[d]); X(a + 1, q[d + 1] + ab); X(a + 2, q[d + 2]); X(a + 3, q[d + 3]); }
   }
+  // ท่าเตะจากคนจริง: สะโพก ลำตัว แขน และวงเหวี่ยงขามาจากคนจริง · ดึงเท้าให้โดนบอลตรงจุดเดิมของเกม · เท้าหลักปักพื้น · side = แปข้างเท้า (ใช้แต่ลำตัวกับแขน)
+  kick(o, c, u, w, K, dl, df, vl, vf, bx, by, bz, side) {
+    const q = kickAt(c, u, KA), sk = K ? 1 : -1, so = -sk, g = so, fk = FT[K], fs = FT[1 - K], ak = AR[K], as = AR[1 - K], X = (i, x, m = w) => { o[i] += (x - o[i]) * m; }, m = side ? w * .6 : w;
+    X(3, g * q[1], m); X(4, q[2], m); X(5, g * q[3], m); X(6, g * q[4], m); X(7, q[5], m); X(8, g * q[6], m); X(10, q[29]); for (let i = 0; i < 4; i++) { X(ak + i, q[21 + i], side ? w * .75 : w); X(as + i, q[25 + i], side ? w * .75 : w); } if (side) return;
+    if (u <= 0 || !this.kc) { const T = max(0, -u); this.kc = [bx, by, bz, dl + vl * T, df + vf * T]; } const k = this.kc, k0 = kickAt(c, 0, KB), e = ss(-.15, 0, u) * (1 - ss(.12, .36, u)), hx = so * .2, hz = .1, b = u < 0 ? ss(-.13, 0, u) : 1 - ss(0, .16, u);
+    X(0, hx * e); X(1, q[0], w * ss(-.18, 0, u)); X(2, hz * e); X(fk, hx * e + .7 * g * q[7] + (k[0] - hx - .7 * g * k0[7]) * b); X(fk + 1, max(.085, q[8] + (k[1] + .035 - k0[8]) * b)); X(fk + 2, hz * e + q[9] + (k[2] - .2 - hz - k0[9]) * b); X(fk + 3, q[10]); X(fk + 4, g * q[11]); X(fk + 5, 0); X(fk + 6, 0); X(fk + 7, g * q[13]);
+    const z = k[2] - .18 + k[4] - df, ov = max(0, -.3 - z), un = max(0, z - .5); X(fs, cl(k[0] + so * .27 + k[3] - dl, -.45, .45)); X(fs + 1, q[15] + min(.12, ov * .5 + un * .35)); X(fs + 2, cl(z, -.42, .5)); X(fs + 3, q[17] - min(.6, ov * 1.6) + min(.3, un)); X(fs + 4, g * q[18]); X(fs + 5, 0); X(fs + 6, max(q[19], min(.5, ov * 1.4))); X(fs + 7, g * q[20]);
+  }
   start(p, r, o, toL) { // จำเท้าที่เหยียบอยู่ตอนเริ่มท่า + ระยะที่ลูกจะผ่านข้างตัว
-    this.pf = [0, 1].map(s => { const f = FT[s], sh = sin(r.h), ch = cos(r.h); return [r.x + o[f] * ch + o[f + 2] * sh, r.z - o[f] * sh + o[f + 2] * ch]; }); const a = p.act;
+    this.kc = null; this.pf = [0, 1].map(s => { const f = FT[s], sh = sin(r.h), ch = cos(r.h); return [r.x + o[f] * ch + o[f + 2] * sh, r.z - o[f] * sh + o[f + 2] * ch]; }); const a = p.act;
     if (a === A.DIVE || a === A.SIDE || a === A.CATCH) this.lc = max(0, abs(p.ad) - abs(p.vz) * max(0, p.btX - p.at)); void toL;
   }
   plant(s, r, sh, ch, lx, lz, y) { const q = this.fs[s]; q.x = r.x + lx * ch + lz * sh; q.z = r.z - lx * sh + lz * ch; q.y = y; q.t = -1; q.tl = 9; q.m = 0; q.ex = q.ez = 0; q.on = false; }
@@ -108,16 +117,16 @@ export class Rig {
     const bx = cl(bl, -.35, .35), bz = cl(bf, .1, .75), by = max(ball.y, .11);
     if (a === A.SHOT || a === A.ULT) {
       const c = TC[a], u = t - c + .15; if (a === A.ULT && u < 0) { const w = ss(0, .2, t); mix(1, .78, w); mix(4, .35, w); for (const s of [0, 1]) arm(AR[s], -.7 - .1 * sin(time * 40), .75, .5, w); mix(10, -.1, w); foot(fk, sk, sk * .2, .085, -.34, 0, w); foot(fs, so, so * .16, .085, .24, 0, w); return; }
-      const w = ss(0, .05, u) * (1 - ss(.36, .52, u)), big = a === A.ULT ? 1.15 : .75 + p.ap * .35;
+      const w = ss(0, .05, u) * (1 - ss(.36, .52, u)), big = a === A.ULT ? 1.15 : .75 + p.ap * .35; if (this.mo && R3.kick) { const [q0, q1] = toL(r.vx, r.vz), n = t - c; this.kick(o, a === A.ULT || p.ap > .5 ? 0 : 1, n < 0 ? n * 1.15 : n, w, K, dl, df, q0, q1, bx, by, bz); return; }
       foot(fk, sk, kf(u, [[0, sk * .12], [.08, sk * .2], [.15, bx], [.23, bx - sk * .06], [.32, -sk * .1]]), kf(u, [[0, .3], [.075, .56 * big], [.115, .4], [.15, by + .035], [.21, .52 * big], [.29, .86 * big], [.42, .32], [.5, .1]]), kf(u, [[0, -.3], [.075, -.56], [.115, -.3], [.15, bz - .2], [.21, .7], [.29, .7], [.42, .36]]), kf(u, [[0, -1], [.1, -1.45], [.15, -.95], [.22, -.75], [.4, -.2]]), w, sk * .12);
       const pz = .34 - df; foot(fs, so, bx + so * .24 - dl * .5, .085 + ss(.2, .42, u) * .02, cl(pz, -.42, .42), kf(u, [[0, .2], [.06, 0], [.2, 0], [.32, -.55]]), w, so * .1); mix(fs + 6, kf(u, [[.2, 0], [.32, .55]]), w);
       mix(1, kf(u, [[0, .9], [.1, .85], [.17, .87], [.3, .93]]), w); mix(3, sk * kf(u, [[0, .2], [.08, .5], [.15, -.12], [.27, -.5]]), w); mix(4, kf(u, [[0, .02], [.09, -.16], [.16, -.06], [.28, .1]]), w); mix(5, -so * -.13, w * ss(0, .1, u) * (1 - ss(.25, .4, u)));
       mix(6, sk * kf(u, [[0, -.2], [.08, -.62], [.16, .1], [.28, .55]]), w); mix(7, kf(u, [[0, .1], [.09, -.12], [.16, .22], [.28, .38]]), w); mix(10, .5, w);
       arm(as, kf(u, [[0, .2], [.08, -.55], [.16, .35], [.28, 1.05]]), kf(u, [[0, .5], [.08, 1.35], [.16, 1.0], [.28, .45]]), kf(u, [[0, .8], [.08, .35], [.28, .8]]), w); arm(ak, kf(u, [[0, 0], [.08, .65], [.16, -.25], [.28, -.95]]), kf(u, [[0, .4], [.28, .62]]), kf(u, [[0, 1], [.16, .7], [.28, .45]]), w);
     } else if (a === A.PASS || a === A.LOB) {
-      const lob = a === A.LOB, c = TC[a], w = ss(0, .04, t) * (1 - ss(d - .14, d, t)), hi = lob ? .62 : .3;
+      const lob = a === A.LOB, c = TC[a], w = ss(0, .04, t) * (1 - ss(d - .14, d, t)), hi = lob ? .62 : .3, n = t - c, real = this.mo && R3.kick; if (real && lob) { const [q0, q1] = toL(r.vx, r.vz); this.kick(o, 2, n < 0 ? n * 1.25 : n, w, K, dl, df, q0, q1, bx, by, bz); return; }
       foot(fk, sk, kf(t, [[0, sk * .14], [c, bx], [c + .1, bx * .6]]), kf(t, [[0, .16], [c * .5, lob ? .38 : .24], [c, lob ? .1 : .125], [c + .1, hi], [d, .1]]), kf(t, [[0, -.12], [c * .5, lob ? -.42 : -.3], [c, bz - .15], [c + .1, .58], [d, .2]]), kf(t, [[0, -.4], [c, lob ? -.35 : .06], [c + .1, lob ? -.1 : .15]]), w, sk * (lob ? .25 : 1.2)); mix(fk + 7, sk * (lob ? .1 : .55), w);
-      foot(fs, so, bx + so * .22 - dl * .5, .085, cl(.26 - df, -.4, .4), 0, w, so * .1); mix(1, .875, w); mix(3, sk * kf(t, [[0, .15], [c, -.05], [c + .12, -.3]]), w); mix(7, lob ? -.12 : .16, w); mix(10, .4, w); arm(as, kf(t, [[0, -.2], [c + .1, .6]]), lob ? 1.1 : .75, .5, w); arm(ak, kf(t, [[0, .4], [c + .1, -.6]]), .5, .8, w);
+      foot(fs, so, bx + so * .22 - dl * .5, .085, cl(.26 - df, -.4, .4), 0, w, so * .1); mix(1, .875, w); mix(3, sk * kf(t, [[0, .15], [c, -.05], [c + .12, -.3]]), w); mix(7, lob ? -.12 : .16, w); mix(10, .4, w); arm(as, kf(t, [[0, -.2], [c + .1, .6]]), lob ? 1.1 : .75, .5, w); arm(ak, kf(t, [[0, .4], [c + .1, -.6]]), .5, .8, w); if (real) this.kick(o, 2, n < 0 ? n * 1.6 : n, w, K, dl, df, 0, 0, bx, by, bz, true);
     } else if (a === A.HEAD) {
       const j = max(0, sin(PI * cl(t / .42))), w = env(t, .05, .12, d); o[1] += .34 * j; for (const s of [0, 1]) { const f = FT[s]; mix(f + 1, .09 + .3 * j + (s ? .1 : 0) * j, w); mix(f + 2, -.22 * j, w); mix(f + 3, -.7 * j, w); arm(AR[s], kf(t, [[0, .9], [.14, -.4], [.3, .2]]), .95, 1.1, w); } mix(7, kf(t, [[0, -.25], [.12, -.35], [.18, .5], [.4, .1]]), w); mix(10, kf(t, [[0, -.5], [.12, -.5], [.18, .45]]), w); mix(9, 0, w);
     } else if (a === A.CHEST) { // พักบอล ap: 0 หน้าขา 1 อก 2 ไหล่ · แอ่นรับแล้วยุบตัวซับแรง

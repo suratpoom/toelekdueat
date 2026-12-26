@@ -22,3 +22,11 @@ SOFTWARE.
 
 
 ใช้กับ: หุ่นนักบอลและท่าเดิน/วิ่งในโหมดภาพสมจริง (assets/) ดัดแปลงจาก Microsoft Rocketbox Avatar Library https://github.com/microsoft/Microsoft-Rocketbox
+
+----------
+
+ท่าเตะบอลในโหมดภาพสมจริง (ตาราง kick ใน assets/real.bin) ดัดแปลงจาก CMU Graphics Lab Motion Capture Database
+ผ่านไฟล์ BVH ที่ Bruce Hahne แปลงไว้ จาก https://github.com/una-dinosauria/cmu-mocap (10_02, 10_05, 11_01)
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
