@@ -83,8 +83,14 @@ export class Rig {
     X(0, hx * e); X(1, q[0], w * ss(-.18, 0, u)); X(2, hz * e); X(fk, hx * e + .7 * g * q[7] + (k[0] - hx - .7 * g * k0[7]) * b); X(fk + 1, max(.085, q[8] + (k[1] + .035 - k0[8]) * b)); X(fk + 2, hz * e + q[9] + (k[2] - .2 - hz - k0[9]) * b); X(fk + 3, q[10]); X(fk + 4, g * q[11]); X(fk + 5, 0); X(fk + 6, 0); X(fk + 7, g * q[13]);
     const z = k[2] - .18 + k[4] - df, ov = max(0, -.3 - z), un = max(0, z - .5); X(fs, cl(k[0] + so * .27 + k[3] - dl, -.45, .45)); X(fs + 1, q[15] + min(.12, ov * .5 + un * .35)); X(fs + 2, cl(z, -.42, .5)); X(fs + 3, q[17] - min(.6, ov * 1.6) + min(.3, un)); X(fs + 4, g * q[18]); X(fs + 5, 0); X(fs + 6, max(q[19], min(.5, ov * 1.4))); X(fs + 7, g * q[20]);
   }
+  // ท่าโหม่ง (ดัดแปลงจาก GameplayFootball): บอลระดับหน้า = ยืนโหม่ง บอลสูง = กระโดด · y = ความสูงบอลตอนโดนหัว ตัวยืดหรือย่อให้หน้าผากไปหาบอล
+  header(o, t, n, d, v, y, t0) {
+    const w = ss(t0, t0 + .07, t) * (1 - ss(d - .17, d, t)), j = ss(1.58, 1.84, y), q = kickAt(3, n, KA), z = kickAt(4, n, KB), m = i => L(q[i], z[i], j), X = (i, x, k = w) => { o[i] += (x - o[i]) * k; }, run = ss(.5, 2, v), lw = w * L(1 - run, 1 - run * ss(.3, .46, t), j), dy = cl(y - L(1.62, 1.8, j), -.13, .22) * ss(-.14, 0, n) * (1 - ss(.04, .28, n)), low = cl(1.5 - y, 0, .35) * ss(-.14, 0, n) * (1 - ss(.05, .3, n));
+    X(1, m(0) + dy, L(w, lw, j)); for (let i = 0; i < 3; i++) { X(3 + i, m(1 + i)); X(6 + i, m(4 + i)); } o[7] += low * .9 * w; X(9, 0); X(10, m(29) + low * .5);
+    for (const s of [0, 1]) { const f = FT[s], c = 7 + 7 * s, a = AR[s]; X(f, m(c), lw); X(f + 1, m(c + 1) + max(0, dy) * j, lw); for (let i = 2; i < 5; i++) X(f + i, m(c + i), lw); X(f + 5, 0, lw); X(f + 6, 0, lw); X(f + 7, m(c + 6), lw); for (let i = 0; i < 4; i++) X(a + i, m(21 + 4 * s + i)); }
+  }
   start(p, r, o, toL) { // จำเท้าที่เหยียบอยู่ตอนเริ่มท่า + ระยะที่ลูกจะผ่านข้างตัว
-    this.kc = null; this.pf = [0, 1].map(s => { const f = FT[s], sh = sin(r.h), ch = cos(r.h); return [r.x + o[f] * ch + o[f + 2] * sh, r.z - o[f] * sh + o[f + 2] * ch]; }); const a = p.act;
+    this.kc = this.yb = null; this.pf = [0, 1].map(s => { const f = FT[s], sh = sin(r.h), ch = cos(r.h); return [r.x + o[f] * ch + o[f + 2] * sh, r.z - o[f] * sh + o[f + 2] * ch]; }); const a = p.act;
     if (a === A.DIVE || a === A.SIDE || a === A.CATCH) this.lc = max(0, abs(p.ad) - abs(p.vz) * max(0, p.btX - p.at)); void toL;
   }
   plant(s, r, sh, ch, lx, lz, y) { const q = this.fs[s]; q.x = r.x + lx * ch + lz * sh; q.z = r.z - lx * sh + lz * ch; q.y = y; q.t = -1; q.tl = 9; q.m = 0; q.ex = q.ez = 0; q.on = false; }
@@ -127,6 +133,7 @@ export class Rig {
       const lob = a === A.LOB, c = TC[a], w = ss(0, .04, t) * (1 - ss(d - .14, d, t)), hi = lob ? .62 : .3, n = t - c, real = this.mo && R3.kick; if (real && lob) { const [q0, q1] = toL(r.vx, r.vz); this.kick(o, 2, n < 0 ? n * 1.25 : n, w, K, dl, df, q0, q1, bx, by, bz); return; }
       foot(fk, sk, kf(t, [[0, sk * .14], [c, bx], [c + .1, bx * .6]]), kf(t, [[0, .16], [c * .5, lob ? .38 : .24], [c, lob ? .1 : .125], [c + .1, hi], [d, .1]]), kf(t, [[0, -.12], [c * .5, lob ? -.42 : -.3], [c, bz - .15], [c + .1, .58], [d, .2]]), kf(t, [[0, -.4], [c, lob ? -.35 : .06], [c + .1, lob ? -.1 : .15]]), w, sk * (lob ? .25 : 1.2)); mix(fk + 7, sk * (lob ? .1 : .55), w);
       foot(fs, so, bx + so * .22 - dl * .5, .085, cl(.26 - df, -.4, .4), 0, w, so * .1); mix(1, .875, w); mix(3, sk * kf(t, [[0, .15], [c, -.05], [c + .12, -.3]]), w); mix(7, lob ? -.12 : .16, w); mix(10, .4, w); arm(as, kf(t, [[0, -.2], [c + .1, .6]]), lob ? 1.1 : .75, .5, w); arm(ak, kf(t, [[0, .4], [c + .1, -.6]]), .5, .8, w); if (real) this.kick(o, 2, n < 0 ? n * 1.6 : n, w, K, dl, df, 0, 0, bx, by, bz, true);
+    } else if (a === A.HEAD && this.mo && R3.kick?.head) { const n = t - TC[a]; const q = this.yb ??= [0, t], y = ball.y + (S.b.vy || 0) * max(0, -n) - 4.9 * n * n; if (n <= 0 || !q[0]) q[0] = y; this.header(o, t, n, d, v, q[0], min(0, q[1]));
     } else if (a === A.HEAD) {
       const j = max(0, sin(PI * cl(t / .42))), w = env(t, .05, .12, d); o[1] += .34 * j; for (const s of [0, 1]) { const f = FT[s]; mix(f + 1, .09 + .3 * j + (s ? .1 : 0) * j, w); mix(f + 2, -.22 * j, w); mix(f + 3, -.7 * j, w); arm(AR[s], kf(t, [[0, .9], [.14, -.4], [.3, .2]]), .95, 1.1, w); } mix(7, kf(t, [[0, -.25], [.12, -.35], [.18, .5], [.4, .1]]), w); mix(10, kf(t, [[0, -.5], [.12, -.5], [.18, .45]]), w); mix(9, 0, w);
     } else if (a === A.CHEST) { // พักบอล ap: 0 หน้าขา 1 อก 2 ไหล่ · แอ่นรับแล้วยุบตัวซับแรง

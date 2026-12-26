@@ -30,3 +30,12 @@ SOFTWARE.
 
 The data used in this project was obtained from mocap.cs.cmu.edu.
 The database was created with funding from NSF EIA-0196217.
+
+----------
+
+ท่าโหม่งในโหมดภาพสมจริง (ท่าที่ 4-5 ในตาราง kick ของ assets/real.bin) ดัดแปลงจากเกมเปิดโค้ด GameplayFootball
+ผู้สร้าง: Bastiaan Konings Schuiling · ไฟล์จาก https://github.com/vi3itor/GameplayFootball
+(data/media/animations/pass/idle/nonbase/000_header.anim และ 000_header_jump_forwards.anim)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE.txt).
+Changes: converted to this game's own pose values, retimed, and adjusted to the height of the ball.

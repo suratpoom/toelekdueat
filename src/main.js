@@ -8,7 +8,7 @@ import { courtThumb } from './arena.js';
 import { Net, canNet, preNet } from './net.js';
 import { NetBall } from './netball.js';
 import { sfx, unlock, mute } from './audio.js';
-export const VER = '1.4.2', DATE = '2026-12-26';
+export const VER = '1.4.3', DATE = '2026-12-26';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], LS = 'toelek';
 const save = JSON.parse((() => { try { return localStorage.getItem(LS); } catch { return null; } })() || '{}');
 if (save.v < 3 || !save.v) { delete save.cam; if (save.opt) delete save.opt.sp; } /* v0.9.0: ความเร็วมี 5 ระดับ และกล้องเริ่มที่มุมกว้าง */ if (!save.v && save.opt?.gk === 1) save.opt.gk = 2; // รุ่นเก่ามีแค่ มี/ไม่มีโกล

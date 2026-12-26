@@ -113,6 +113,8 @@ const busy = p => p.act === A.STUMBLE || p.act === A.FALL || p.act === A.FREEZE 
 const isSkill = p => p.act >= A.STEP && p.act <= A.ROUL || p.act === A.PANNA || p.act === A.FLICK;
 const slick = p => isSkill(p) && p.at < (p.act === A.FLICK ? .75 : p.act === A.PANNA ? .45 : .3) && p.cd + p.at < 1.7;
 
+// โหม่งให้โดนหัว: เริ่มท่าช้าลงจนหัวโดนบอลตอนบอลใกล้หัวที่สุด (ไม่เกิน .24 วิ และบอลยังสูงระดับหัว) แทนที่จะโหม่งลมตอนบอลยังห่าง
+function headAt(S, p) { const b = S.b, rx = b.x - p.x - sin(p.h) * .2, rz = b.z - p.z - cos(p.h) * .2, vx = b.vx - p.vx * .8, vz = b.vz - p.vz * .8, v2 = vx * vx + vz * vz; let T = clamp(v2 > .5 ? -(rx * vx + rz * vz) / v2 : 0, .12, .24); while (T > .12 && b.y + b.vy * T - 4.9 * T * T < 1.12) T -= .02; p.at = TC[A.HEAD] - T; }
 function startKick(S, i, type, pw, ix, iz, to) {
   const p = S.p[i], hold = p.gk && S.b.own === i && S.b.hold; if (busy(p) || p.act === A.ULT) return;
   p.ix = ix; p.iz = iz; let th = null, wa = null; if (type === A.THRU) { type = A.PASS; if (!p.gk) th = thruAim(S, i, ix, iz, pw); }
@@ -706,10 +708,10 @@ function contest(S, dt) {
       const y1 = b.y + b.vy * .12 - .07, d1 = hyp(b.x + b.vx * .12 - p.x - p.vx * .1, b.z + b.vz * .12 - p.z - p.vz * .1), up = !p.gk && y1 > 1.12 && y1 < 2.2 && d1 < .85, gd = hyp(adir(p.team) * S.hl - p.x, p.z); // up = อีกนิดเดียวบอลจะถึงหัว
       if (p.hum >= 0) { // กดรอไว้หรือกดค้างอยู่ตอนบอลมาถึง = โหม่ง/วอลเลย์/ส่งจังหวะเดียวให้ตรงจังหวะเอง
         const h = S.h[p.hum], k = h.buf || (h.chg > .03 && b.y > .5 && b.ft > .12 ? A.SHOT : b.y > .95 && h.pc > 0 ? h.pk : 0);
-        if (k && (up || y1 <= 1.12 && d < 1)) { const mate = b.recv === i && b.lteam === p.team, q = h.buf ? h.bufT : 0, pw = h.buf ? h.bufP : h.chg > 0 ? shotPw(h.chg) : passPw(h.pc); b.recv = -1; startKick(S, i, up && k === A.THRU ? A.PASS : k, pw, h.mx, h.mz); if (p.act < A.VOLLEY) p.at = p.act === A.HEAD ? .02 : .05; if (mate && k !== A.SHOT) p.ot = q > .46 ? 2 : 1; if (h.chg > 0) h.chg = -99; h.pc = h.buf = 0; return; } // จังหวะเดียว: ปล่อยปุ่มพอดีตอนบอลมาถึง = แรงขึ้น
+        if (k && (up || y1 <= 1.12 && d < 1)) { const mate = b.recv === i && b.lteam === p.team, q = h.buf ? h.bufT : 0, pw = h.buf ? h.bufP : h.chg > 0 ? shotPw(h.chg) : passPw(h.pc); b.recv = -1; startKick(S, i, up && k === A.THRU ? A.PASS : k, pw, h.mx, h.mz); if (p.act === A.HEAD) headAt(S, p); else if (p.act < A.VOLLEY) p.at = .05; if (mate && k !== A.SHOT) p.ot = q > .46 ? 2 : 1; if (h.chg > 0) h.chg = -99; h.pc = h.buf = 0; return; } // จังหวะเดียว: ปล่อยปุ่มพอดีตอนบอลมาถึง = แรงขึ้น
       } else if (up && !p.act && b.y > 1.2) {
-        const D = cfg.diff, mt = S.ht?.[p.team] ? 2 : D; if (p.team === b.lteam && gd < 9 && rnd(S) < [.07, .13, .2][mt]) { b.recv = -1; startKick(S, i, A.SHOT, .4, adir(p.team), rnd(S) - .5); if (p.act === A.HEAD) p.at = .02; return; }
-        if (p.team !== b.lteam && d1 < .6 && S.hl * 2 - gd < 13 && rnd(S) < [.03, .06, .1][mt] * (b.recv >= 0 && hyp(P[b.recv].x - b.x, P[b.recv].z - b.z) < .9 ? .5 : 1)) { b.recv = -1; startKick(S, i, A.PASS, .6, adir(p.team), rnd(S) - .5); p.at = .02; return; } // โหม่งสกัด
+        const D = cfg.diff, mt = S.ht?.[p.team] ? 2 : D; if (p.team === b.lteam && gd < 9 && rnd(S) < [.07, .13, .2][mt]) { b.recv = -1; startKick(S, i, A.SHOT, .4, adir(p.team), rnd(S) - .5); if (p.act === A.HEAD) headAt(S, p); return; }
+        if (p.team !== b.lteam && d1 < .6 && S.hl * 2 - gd < 13 && rnd(S) < [.03, .06, .1][mt] * (b.recv >= 0 && hyp(P[b.recv].x - b.x, P[b.recv].z - b.z) < .9 ? .5 : 1)) { b.recv = -1; startKick(S, i, A.PASS, .6, adir(p.team), rnd(S) - .5); if (p.act === A.HEAD) headAt(S, p); else p.at = .02; return; } // โหม่งสกัด
       } else if (!up && !p.gk && !p.act && p.team === b.lteam && b.y > .6 && b.ft > .3 && d < .9 && gd < 9 && rnd(S) < [.02, .06, .11][cfg.diff]) { startKick(S, i, A.SHOT, .4, adir(p.team), rnd(S) - .5); return; } // บอทวอลเลย์
       const reach = i === b.recv ? b.kt === A.THROW || aid ? .95 : .78 : cut ? rd < 1.7 ? .3 : p.hum >= 0 ? .55 : [.34, .42, .5][cfg.diff] : sp > 15 ? b.kt === A.SHOT && p.hum < 0 && b.last >= 0 && P[b.last].hum >= 0 ? [.25, .34, .4][cfg.diff] : .4 : .62; if (d < reach && b.y < (i === b.recv ? 1.55 : 1.3) && d < bd) { bd = d; best = i; }
     }
