@@ -21,6 +21,7 @@ export class Post {
     this.s = new T.Scene(); this.q = new T.Mesh(new T.PlaneGeometry(2, 2), this.mb); this.q.frustumCulled = false; this.s.add(this.q); this.c = new T.Camera();
   }
   size(w, h) { if (this.off) return; this.a.setSize(w, h); const g = (t, k) => t.setSize(Math.max(8, w / k | 0), Math.max(8, h / k | 0)); g(this.h, 2.5); g(this.h2, 2.5); g(this.b, 6); g(this.b2, 6); this.mf.uniforms.asp.value = w / h; }
+  compile() { if (this.off) return; const r = this.r; for (const [m, to] of [[this.mb, this.h], [this.mf, null]]) { this.q.material = m; r.setRenderTarget(to); r.compile(this.s, this.c); } }
   pass(m, to) { this.q.material = m; this.r.setRenderTarget(to); this.r.render(this.s, this.c); }
   blur(from, to, x, y, th = 0, bg = 0) { const u = this.mb.uniforms; u.bg.value = bg; u.t.value = from.texture; u.d.value.set(x / to.width, y / to.height); u.th.value = th; this.pass(this.mb, to); }
   draw(sc, c, lv, fo, t, dof) {

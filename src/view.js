@@ -39,7 +39,12 @@ export class View {
     return Object.assign(pl, { rig: Object.assign(new Rig(b), { mo: !!pl.real }), ice, name, num, r: { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0 } });
   }
   dress(i) { const o = this.pp[i]; this.pp[i] = this.man(roster(this.S, this.names)[i], i); this.pp[i].r = o.r; this.sc.remove(o.g); this.trash(o.g); }
-  real(on) { if (this.cast.real === on) return; this.cast.real = on; if (this.pp && this.S) this.pp.forEach((_, i) => this.dress(i)); } // สลับภาพปกติ/สมจริงได้ระหว่างเกม // เปลี่ยนหน้าตาคนเดียว ไม่ต้องสร้างฉากใหม่
+  // สลับภาพปกติ/สมจริงได้ระหว่างเกม: เตรียม shader ของโหมดสมจริงให้ครบก่อนค่อยสลับ ระหว่างรอยังเห็นภาพเดิม
+  async real(on) { const c = this.cast; this.want = on; if (c.real === on) return; if (on && this.pp && this.S) { try { await this.ready(); } catch { /* เตรียมไม่ได้ก็คอมไพล์ตอนวาด */ } if (this.want !== on || c.real === on) return; } c.real = on; if (this.pp && this.S) this.pp.forEach((_, i) => this.dress(i)); }
+  async ready() { // คน 2 ทรง (ผมสั้น เดรด) + ของที่ยังไม่โผล่ (น้ำแข็ง เงาแยกร่าง แสงแฟลร์) + แสงฟุ้ง
+    const r = this.r, c = this.cast, { kit, L } = roster(this.S, this.names)[0], g = new T.Group(), was = c.real; c.real = true; try { for (const hair of [0, 2]) g.add(c.make(kit, { ...L, hair }).g); } finally { c.real = was; }
+    try { if (this.q.reflect) { r.setRenderTarget(this.rt); r.compile(g, this.cam, this.sc); } if (!this.post.off) r.setRenderTarget(this.post.a); r.compile(g, this.cam, this.sc); r.compile(this.sc, this.cam); this.post.compile(); r.setRenderTarget(null); await this.built(4000); } finally { r.setRenderTarget(null); this.trash(g); }
+  }
   light(vn) { if (this.envV === vn) return; this.env?.dispose(); this.env = envMap(this.r, vn); this.envV = vn; }
   match(S, names, me) { // เริ่มแมตช์ใหม่
     this.free(); this.old = this.sc; // ฉากเก่าทิ้งหลังวาดฉากใหม่เฟรมแรก การ์ดจอจะได้ใช้ shader เดิมต่อ ไม่ต้องคอมไพล์ใหม่
@@ -67,7 +72,8 @@ export class View {
     }
     this.eo = new Float32Array(S.p.length * 3 + 3); this.pv = null; this.buf = []; this.RS = newState(S.cfg); this.rep = null; this.ev = null; this.me = me; this.sd = S.h[me]?.on && S.h[me].team ? -1 : 1; this.cut = true; this.frz = S.p.map(() => 0); this.ar.score(S); this.lt = -1; this.hy = .1; this.adsh = 0;
   }
-  compile() { const r = this.r, w = []; if (this.q.reflect) { r.setRenderTarget(this.rt); w.push(r.compileAsync(this.sc, this.cam)); r.setRenderTarget(null); } if (this.cast.real && !this.post.off) r.setRenderTarget(this.post.a); w.push(r.compileAsync(this.sc, this.cam)); r.setRenderTarget(null); this.pin(); return Promise.all(w); } // เตรียม shader ทั้งภาพจริงและภาพสะท้อนพื้น โดยไม่ค้างจอ
+  compile() { const r = this.r; if (this.q.reflect) { r.setRenderTarget(this.rt); r.compile(this.sc, this.cam); r.setRenderTarget(null); } if (this.cast.real && !this.post.off) r.setRenderTarget(this.post.a); r.compile(this.sc, this.cam); r.setRenderTarget(null); return this.built(2500); } // เตรียม shader ทั้งภาพจริงและภาพสะท้อนพื้น โดยไม่ค้างจอ
+  async built(ms) { this.pin(); const L = [...this.r.info.programs], t = performance.now(); while (performance.now() - t < ms && L.some(p => !p.isReady())) await new Promise(f => setTimeout(f, 12)); } // รอการ์ดจอคอมไพล์เสร็จโดยไม่ค้างจอ
   pin() { for (const p of this.r.info.programs) if (!p.pin) { p.pin = 1; p.usedTimes++; } } // จอง shader ไว้ตลอด ทิ้งฉากเก่าแล้วของที่ยังไม่โผล่ (แสงแฟลร์ น้ำแข็ง เงาแยกร่าง) จะได้ไม่ต้องคอมไพล์ใหม่กลางเกม
   free() {
     const sc = this.old; if (!sc) return; this.old = null; this.pin(); this.trash(sc);
