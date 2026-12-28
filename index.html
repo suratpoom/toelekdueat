@@ -54,7 +54,7 @@ label{display:grid;gap:4px;font-size:15px}input{background:var(--deep);color:#ff
 #rep{position:fixed;left:calc(16px + var(--sl));bottom:calc(16px + var(--sb));z-index:4;background:#fff;color:var(--deep);font-weight:700;font-size:20px;padding:4px 16px}
 .dlg{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:10px;background:rgba(26,8,13,.72);text-align:center}.dlg h2{font-size:clamp(38px,12vh,72px)}.dlg p{font-size:20px;font-weight:700}.dlg .big{text-align:center;min-width:280px}
 #toast{position:fixed;left:50%;bottom:calc(24px + var(--sb));transform:translate(-50%,80px);opacity:0;background:#fff;color:var(--ink);font-weight:700;padding:12px 20px;z-index:30;transition:.25s;max-width:92vw;pointer-events:none}#toast.on{transform:translate(-50%,0);opacity:1}
-#busy{position:fixed;inset:0;z-index:25;background:rgba(26,8,13,.8);display:grid;place-content:center;font-size:24px;font-weight:700}
+#gl{position:fixed;inset:0;z-index:40;background:rgba(26,8,13,.92);display:grid;place-content:center;font-size:24px;font-weight:700;text-align:center;padding:24px}#gl[hidden]{display:none}#busy{position:fixed;inset:0;z-index:25;background:rgba(26,8,13,.8);display:grid;place-content:center;font-size:24px;font-weight:700}
 .nonet .net{opacity:.55}
 #mute{position:fixed;top:calc(8px + var(--st));right:calc(12px + var(--sr));z-index:6;width:44px;height:42px;display:grid;place-items:center;background:rgba(26,8,13,.72)}#mute .off,#mute[aria-pressed=true] .on{display:none}#mute[aria-pressed=true] .off{display:inline}#mute[aria-pressed=true]{background:#fff;color:var(--deep)}
 #cam{display:none;position:fixed;top:calc(8px + var(--st));right:calc(62px + var(--sr));z-index:6;width:44px;height:42px;place-items:center;background:rgba(26,8,13,.72);touch-action:none}.play #cam{display:grid}#cn{position:fixed;top:calc(56px + var(--st));right:calc(12px + var(--sr));z-index:6;background:#fff;color:var(--deep);font-weight:700;font-size:16px;padding:4px 12px;opacity:0;transition:opacity .15s;pointer-events:none}#cn.on{opacity:1}
@@ -106,7 +106,8 @@ label{display:grid;gap:4px;font-size:15px}input{background:var(--deep);color:#ff
 <tr><th>สั่งเพื่อน</th><td class="hm">ปุ่มมารับ แตะ = เพื่อนวิ่งเข้ามารับบอล กดค้าง = เพื่อนวิ่งขึ้นหน้า ดันจอยไปทางเพื่อนคนที่อยากสั่ง</td><td class="hk"><kbd>7</kbd> หรือ <kbd>Q</kbd> แตะ = มารับบอล ค้าง = วิ่งขึ้น</td></tr>
 <tr><th>ข้ามภาพช้า</th><td class="hm">ปุ่มข้าม หลังยิงเข้า</td><td class="hk">ปุ่มไหนก็ได้ <kbd>1</kbd>–<kbd>7</kbd></td></tr>
 <tr><th>โหม่ง / พักบอล</th><td class="hm">ตอนลูกโด่งกำลังมา ปุ่มยิงเป็น "โหม่ง" กดค้างรอได้เลย ไม่กด = พักอกหรือไหล่ให้เอง</td><td class="hk"><kbd>1</kbd> โหม่งยิง <kbd>2</kbd> โหม่งส่ง ค้างรอได้ ไม่กด = พักบอล</td></tr>
-<tr><th>โกลเราได้บอล</th><td class="hm">ดันจอยเลือกคนรับ แล้วกดเลียดหรือโด่ง</td><td class="hk"><kbd>W A S D</kbd> เลือกคนรับ แล้ว <kbd>2</kbd> หรือ <kbd>3</kbd></td></tr>
+<tr><th>โกลเราได้บอล</th><td class="hm">ดันจอยเลือกทาง เลียด = ส่งใกล้ โด่งไกล กดค้าง = ยิ่งไกล ถึงหน้าประตูเขาได้ วงบนพื้นคือจุดตก</td><td class="hk"><kbd>W A S D</kbd> เลือกทาง <kbd>2</kbd> ส่งใกล้ <kbd>3</kbd> ค้าง = โด่งไกล</td></tr>
+<tr><th>ทำชิ่ง</th><td class="hm">ส่งให้เพื่อนแล้วคนส่งวิ่งขึ้นหน้าเอง (มีป้าย "ชิ่ง") แตะเลียดซ้ำ = บอลคืนให้คนที่วิ่ง</td><td class="hk"><kbd>2</kbd> แล้วพอเพื่อนได้บอล <kbd>2</kbd> อีกครั้ง</td></tr>
 <tr><th>หลบ</th><td class="hm">แตะปุ่มหลบ ตอนมีบอล</td><td class="hk"><kbd>4</kbd> หรือ Space ตอนมีบอล</td></tr>
 <tr><th>งัดข้ามหัว</th><td class="hm">ปัดขึ้นบนปุ่มหลบ</td><td class="hk"><kbd>R</kbd></td></tr>
 <tr><th>ลอดขา</th><td class="hm">ปัดลงบนปุ่มหลบ ตอนมีคนขวางหน้า</td><td class="hk"><kbd>F</kbd></td></tr>
@@ -125,6 +126,6 @@ label{display:grid;gap:4px;font-size:15px}input{background:var(--deep);color:#ff
 <h3>หลบ 4 แบบ ดูที่ทิศตอนกด</h3><ul><li><b>ทิศเดิม</b> สับขาหลอก</li><li><b>ทิศเดิม ขณะวิ่งเร็ว</b> หมุนตัวผ่าน</li><li><b>ดันไปด้านข้าง</b> ล็อกบอลเปลี่ยนทาง</li><li><b>ดันกลับหลัง</b> ลากส้นหนี</li></ul><p>วิ่งเข้าใส่แล้วหลบตอนห่างราวหนึ่งก้าว หรือกดตอนคู่แข่งพุ่งเข้ามา = หลุด ยืนนิ่งแล้วกดเฉย ๆ ไม่หลุด ใช้ท่าเดิมติดกันบอทจะอ่านออกแล้วแย่งไป หมดแรงแล้วหลบไม่ลื่น</p><h3>อ่านทางคู่แข่ง</h3><p>ตอนรับ ถ้าเห็นเขาเริ่มหลบ ดันจอยไปทางเดียวกับที่เขาหลบแล้วกดแย่ง = ได้บอลทันที</p>
 <h3>ยิงให้เข้า</h3><p>เข้าใกล้ หามุมว่าง แล้วค่อยยิง ดันจอยไปทางเสาที่อยากได้ ปล่อยตอนหลอดพลังเหลืองถึงส้มจะดีที่สุด เลยขีดไปเป็นสีแดงคือแรงเกิน ลูกจะลอยข้ามคาน ยิงไกล ยิงตอนโดนประกบ หรือยิงตอนวิ่งเต็มฝีเท้า จะพลาดง่ายขึ้น</p></div><button class="big" id="hGo">เข้าใจแล้ว</button></div>
 <button id="mute" aria-label="ปิดเสียง"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" stroke-linejoin="miter"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.4a8 8 0 0 1 0 11.2"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
-<div id="toast" role="status"></div><div id="busy" hidden><span id="busyT"></span></div>
+<div id="toast" role="status"></div><div id="gl" role="alert" hidden><span></span></div><div id="busy" hidden><span id="busyT"></span></div>
 <script type="module" src="src/main.js"></script>
 </body></html>

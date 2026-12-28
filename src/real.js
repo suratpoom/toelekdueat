@@ -3,10 +3,11 @@ import * as T from 'three';
 import { makeSkeleton, BN, D } from './body.js';
 export const R3 = { ok: false, g: null, gait: null, kick: null, t: {}, wait: null };
 const DIR = new URL('../assets/', import.meta.url), TY = { i2: Int16Array, i1: Int8Array, u2: Uint16Array, u1: Uint8Array };
+const again = async f => { for (let k = 0; ; k++) try { return await f(k); } catch (e) { if (k > 2) throw e; await new Promise(r => setTimeout(r, 500 * 3 ** k)); } }; // เน็ตสะดุดไฟล์ขาด ลองใหม่ 3 ครั้ง
 export function loadReal(r) { // โหลดครั้งเดียว ราว 1 MB เฉพาะคนที่เปิดใช้
   return R3.wait ??= (async () => {
-    const tl = new T.TextureLoader(), tx = async (n, srgb, ch) => { const t = await tl.loadAsync(new URL(n + '.webp', DIR).href); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.channel = ch; t.keep = true; r?.initTexture(t); R3.t[n] = t; };
-    const [b] = await Promise.all([fetch(new URL('real.bin', DIR)).then(x => { if (!x.ok) throw Error('real.bin ' + x.status); return x.arrayBuffer(); }), tx('bd', false, 1), tx('bn', false, 1), tx('h0', true, 0), tx('h0n', false, 0), tx('h1', true, 0), tx('h1n', false, 0), tx('x1', true, 0)]);
+    const tl = new T.TextureLoader(), url = (n, k) => new URL(n + (k ? '?r=' + k : ''), DIR).href, tx = async (n, srgb, ch) => { const t = await again(k => tl.loadAsync(url(n + '.webp', k))); if (srgb) t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; t.channel = ch; t.keep = true; r?.initTexture(t); R3.t[n] = t; };
+    const [b] = await Promise.all([again(k => fetch(url('real.bin', k)).then(x => { if (!x.ok) throw Error('real.bin ' + x.status); return x.arrayBuffer(); })), tx('bd', false, 1), tx('bn', false, 1), tx('h0', true, 0), tx('h0n', false, 0), tx('h1', true, 0), tx('h1n', false, 0), tx('x1', true, 0)]);
     const n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, get = ([p, c, t]) => new TY[t](b.slice(o + p, o + p + c * TY[t].BYTES_PER_ELEMENT)); R3.g = {};
     for (const k in h.m) {
       const g = new T.BufferGeometry(), m = h.m[k]; for (const a in m) { const v = get(m[a]), s = m[a][3]; if (a === 'index') g.setIndex(new T.BufferAttribute(v, 1)); else if (a === 'position') g.setAttribute(a, new T.BufferAttribute(Float32Array.from(v, x => x / 16000), 3)); else if (a === 'pt') g.setAttribute(a, new T.BufferAttribute(Float32Array.from(v), 1)); else g.setAttribute(a, new T.BufferAttribute(v, s, a !== 'skinIndex')); }
