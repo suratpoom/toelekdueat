@@ -605,6 +605,7 @@ function move(S, p, i, dt) {
     else if (a === A.SAD) { mx = mz = 0; }
     if (t >= (a === A.DIVE && p.ap < .5 ? GKLOW : DUR[a])) { p.act = 0; p.at = 0; if (a === A.ROUL) p.h = p.ad; if (a === A.BIKE && m.phase === 2 && p.team !== m.kt) act(p, A.CELEB, Math.atan2(adir(p.team) * .4, p.z > 0 ? 1 : -1), rnd(S)); }
   }
+  p.wx = mx * top; p.wz = mz * top; p.wa = acc;
   if (acc > 0) { const tx = mx * top - p.vx, tz = mz * top - p.vz, L = hyp(tx, tz), k = L > acc * dt ? acc * dt / L : 1; p.vx += tx * k; p.vz += tz * k; }
   p.x += p.vx * dt; p.z += p.vz * dt; const s = hyp(p.vx, p.vz);
   if (!p.act) {
@@ -625,6 +626,8 @@ function bodies(S) {
 
 // ---------- บอล ----------
 const ROLL = .42; // แตะแล้วบอลเร็วกว่าคนกี่ส่วน (0 = บอลลอยค้างหน้าเท้าเหมือนติดไม้)
+// อีก T วินาทีคนเลี้ยงจะอยู่ตรงไหน (สูตรเดียวกับ move) ใช้เล็งว่าต้องแตะบอลไปรอตรงไหน
+const ahead = (p, T) => { const ex = p.wx - p.vx, ez = p.wz - p.vz, L = hyp(ex, ez), a = p.wa || 0, t1 = a > 0 ? min(T, L / a) : 0, k = L > 1e-4 ? (a * t1 * t1 * .5 + (a > 0 ? L * (T - t1) : 0)) / L : 0; return [p.x + p.vx * T + ex * k, p.z + p.vz * T + ez * k]; };
 function dribble(S, dt) {
   const { b, m } = S, i = b.own, p = S.p[i], s = hyp(p.vx, p.vz), fx = sin(p.h), fz = cos(p.h), rx = -cos(p.h), rz = sin(p.h); // r = ขวามือของนักเตะ
   b.lt += dt; b.nt -= dt; b.ownT += dt; b.ft += dt;
@@ -652,11 +655,11 @@ function dribble(S, dt) {
   }
   const mg = min(1, hyp(p.ix, p.iz)), still = mg < .15;
   if (still || m.phase !== 1) { const l = .32 + s * .045; if (b.nt > 0 && m.phase === 1 && s > 1) { const u = clamp((l - (qx * fx + qz * fz)) * 4, -1.6, 1.6), c = b.vx - p.vx, e = b.vz - p.vz; b.vx = p.vx + fx * u + c * .1; b.vz = p.vz + fz * u + e * .1; b.lt = 0; b.tf = (p.af || 1) * ROLL; b.tseq++; } spring(p.x + fx * l + rx * p.af * .1, p.z + fz * l + rz * p.af * .1, 10.5); b.nt = 0; return; }
-  const dh = Math.atan2(p.ix, p.iz), dx = sin(dh), dz = cos(dh), bv = hyp(b.vx, b.vz), turn = bv > .6 ? abs(angd(dh, Math.atan2(b.vx, b.vz))) : 0;
-  if (b.nt <= 0 && dist < 1 || (turn > .3 && b.lt > (turn > .6 ? .1 : .16) && dist < .92)) {
-    const f = gaitFreq(max(s, 1.2), true), right = p.ph > .55 || p.ph < .08; let left = right ? (1.5 - p.ph) % 1 : ((1 - p.ph) % 1) || 1; if (left < .22) left += .5; const T = clamp(left / f * (s > 4.9 ? 1.35 : 1), .14, turn > .28 ? .27 : .5), Tp = T - dt, rl = turn > .28 ? .12 : ROLL;
-    const top = (p.isp ? 6 : 4.4), nvx = p.vx + clamp(dx * top * max(mg, .3) - p.vx, -16 * T, 16 * T), nvz = p.vz + clamp(dz * top * max(mg, .3) - p.vz, -16 * T, 16 * T), lead = .42 + s * .02, sd = (right ? -1 : 1) * .085;
-    const tx = p.x + (p.vx + nvx) * .5 * Tp + dx * lead - dz * sd, tz = p.z + (p.vz + nvz) * .5 * Tp + dz * lead + dx * sd;
+  const dh = Math.atan2(p.ix, p.iz), dx = sin(dh), dz = cos(dh), bv = hyp(b.vx, b.vz), turn = max(bv > .6 ? abs(angd(dh, Math.atan2(b.vx, b.vz))) : 0, s > 1.5 ? abs(angd(dh, Math.atan2(p.vx, p.vz))) : 0), lead = .42 + s * .02;
+  // บอลที่กลิ้งอยู่จะไปผิดที่ไหม (เปลี่ยนทาง เร่ง หรือชะลอ) ถ้าผิดและเท้าถึง ให้แตะใหม่
+  let miss = 0; if (b.nt > dt && b.lt > .09) { const T = b.lt + b.nt, R = min(.6, abs(b.tf)), e0 = 1 + R * (1 - 2 * (b.lt + dt * .5) / T), e1 = 1 + R * (1 - 2 * (T - dt * .5) / T), w = b.nt * (e0 + e1) * .5 / e0, [ax, az] = ahead(p, b.nt - dt); miss = hyp(b.x + b.vx * w - ax - dx * lead, b.z + b.vz * w - az - dz * lead); }
+  if (b.nt <= 0 && dist < 1 || miss > (b.lt > .2 ? .42 : .7) && dist < .88) {
+    const short = turn > .28 || hyp(p.wx - p.vx, p.wz - p.vz) > 1.8, f = gaitFreq(max(s, 1.2), true), right = p.ph > .55 || p.ph < .08; let left = right ? (1.5 - p.ph) % 1 : ((1 - p.ph) % 1) || 1; if (left < .22) left += .5; const T = clamp(left / f * (s > 4.9 ? 1.35 : 1), .14, short ? .27 : .5), rl = short ? .12 : ROLL, sd = (right ? -1 : 1) * (turn > 2.2 ? .2 : .085), [ax, az] = ahead(p, T - dt), tx = ax + dx * lead - dz * sd, tz = az + dz * lead + dx * sd;
     b.vx = (tx - b.x) / T; b.vz = (tz - b.z) / T; const v = hyp(b.vx, b.vz), mx = 10; if (v > mx) { b.vx *= mx / v; b.vz *= mx / v; } { const e = 1 + rl * (1 - dt / T); b.vx *= e; b.vz *= e; }
     b.nt = T; b.lt = 0; b.tf = right ? rl : -rl; b.tseq++;
   }
