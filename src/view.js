@@ -195,11 +195,11 @@ export class View {
     // ปรับคุณภาพเองถ้าเครื่องไม่ไหว
     const n = performance.now(), d = n - (this.ln || n); this.ln = n; if (d < 350 && !this.cast.fly.size && !document.hidden) this.pace(min(d, 120), n - (this.t0 || n));
   }
-  // ดูทีละช่วงราว 1.5 วิ ว่าเฟรมหลุดกี่ % (h = ค้างยาวโดด ๆ ทั้งที่เฟรมอื่นทันจอ = โปรแกรมอื่นแย่งเครื่อง ไม่นับ) · หลุดหนัก = ลดทันที หลุดนิดหน่อยสองช่วงติด = ลดหนึ่งขั้น · ลดแล้วไม่เร็วขึ้นสามครั้ง = ต้นเหตุไม่ใช่ภาพ (เครื่องกำลังทำงานอื่น) หยุดลด และรอบหน้าเริ่มที่ขั้นเดิม
+  // ดูทีละช่วงราว 1.5 วิ ว่าเฟรมหลุดกี่ % (h = ค้างยาวโดด ๆ ทั้งที่เฟรมอื่นทันจอ = โปรแกรมอื่นแย่งเครื่อง ไม่นับ) · หลุดหนัก = ลดทันที หลุดนิดหน่อยสองช่วงติด = ลดหนึ่งขั้น · ลดแล้วไม่เร็วขึ้นสามครั้ง = ต้นเหตุไม่ใช่ภาพ (เครื่องกำลังทำงานอื่น) หยุดลด และรอบหน้าเริ่มที่ขั้นเดิม · บนคอมถ้าลื่นต่อเนื่อง 20 วิ รอบหน้าลองภาพดีขึ้นอีกขั้น
   pace(d, js) {
     const w = this.w; if (w.skip > 0) { w.skip--; return; } w.n++; w.s += d; w.j += js; if (d > 25) w.b++; if (d > 45) w.h++; if (w.s < 1500) return;
-    const av = w.s / w.n, bad = (w.b - (av < 28 ? w.h : 0)) / w.n, jv = w.j / w.n; this.fps = 1000 / av; w.n = w.s = w.b = w.j = w.h = 0; if (w.av) { if (av > w.av * .95) { if (!w.no++) w.l0 = w.l1; if (w.no === 3) this.keep(w.l0); } else w.no = 0; w.av = 0; }
-    if (bad < .02) { w.bad = 0; if (++w.ok === 14) { if (w.no < 3) this.keep(); w.no = 0; } return; } w.ok = 0; if (bad < .07 || w.no >= 3) { w.bad = 0; return; } if (bad < .35 && ++w.bad < 2) return;
+    const av = w.s / w.n, bad = (w.b - (av < 28 ? w.h : 0)) / w.n, jv = w.j / w.n; this.fps = 1000 / av; w.n = w.s = w.b = w.j = w.h = 0; if (w.av) { if (av > w.av * .95) { if (!w.no++) w.l0 = w.l1; if (w.no === 3) { w.rs = true; this.keep(w.l0); } } else w.no = 0; w.av = 0; }
+    if (bad < .02) { w.bad = 0; if (++w.ok === 14) { if (!w.rs) this.keep(this.touch || this.lv < 3 ? this.lv : this.lv - 1); w.no = 0; w.rs = false; } return; } w.ok = 0; if (bad < .07 || w.no >= 3) { w.bad = 0; return; } if (bad < .35 && ++w.bad < 2) return;
     this.cb = jv > av * .45; w.bad = 0; w.av = av; w.skip = 12; w.l1 = this.lv; this.lower(bad > .8 && av > 34 ? 2 : 1); if (this.lv !== w.l1) this.keep(); else w.no = 3;
   }
   keep(n = this.lv) { if (!/[?&]shot/.test(location.search)) try { localStorage.setItem('toelek_q3', n + ',' + (this.cb ? 1 : 0)); } catch { /* โหมดส่วนตัว */ } }
