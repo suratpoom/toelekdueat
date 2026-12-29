@@ -21,11 +21,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-ใช้กับ: หุ่นนักบอลและท่าเดิน/วิ่งในโหมดภาพสมจริง (assets/) ดัดแปลงจาก Microsoft Rocketbox Avatar Library https://github.com/microsoft/Microsoft-Rocketbox
+ใช้กับ: หุ่นนักบอลในโหมดภาพสมจริง (assets/) และท่าเดิน/วิ่งของทุกโหมด (src/moves.js) ดัดแปลงจาก Microsoft Rocketbox Avatar Library https://github.com/microsoft/Microsoft-Rocketbox
 
 ----------
 
-ท่าเตะบอลในโหมดภาพสมจริง (ตาราง kick ใน assets/real.bin) ดัดแปลงจาก CMU Graphics Lab Motion Capture Database
+ท่าเตะบอล (ตาราง KICK ใน src/moves.js) ดัดแปลงจาก CMU Graphics Lab Motion Capture Database
 ผ่านไฟล์ BVH ที่ Bruce Hahne แปลงไว้ จาก https://github.com/una-dinosauria/cmu-mocap (10_02, 10_05, 11_01)
 
 The data used in this project was obtained from mocap.cs.cmu.edu.
@@ -33,7 +33,7 @@ The database was created with funding from NSF EIA-0196217.
 
 ----------
 
-ท่าโหม่งในโหมดภาพสมจริง (ท่าที่ 4-5 ในตาราง kick ของ assets/real.bin) ดัดแปลงจากเกมเปิดโค้ด GameplayFootball
+ท่าโหม่ง (ท่าที่ 4-5 ในตาราง KICK ของ src/moves.js) ดัดแปลงจากเกมเปิดโค้ด GameplayFootball
 ผู้สร้าง: Bastiaan Konings Schuiling · ไฟล์จาก https://github.com/vi3itor/GameplayFootball
 (data/media/animations/pass/idle/nonbase/000_header.anim และ 000_header_jump_forwards.anim)
 

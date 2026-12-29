@@ -8,7 +8,7 @@ import { courtThumb } from './arena.js';
 import { Net, canNet, preNet } from './net.js';
 import { NetBall } from './netball.js';
 import { sfx, unlock, mute } from './audio.js';
-export const VER = '1.5.1', DATE = '2026-12-28';
+export const VER = '1.6.0', DATE = '2026-12-29';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], LS = 'toelek';
 const save = JSON.parse((() => { try { return localStorage.getItem(LS); } catch { return null; } })() || '{}');
 if (save.v < 3 || !save.v) { delete save.cam; if (save.opt) delete save.opt.sp; } /* v0.9.0: ความเร็วมี 5 ระดับ และกล้องเริ่มที่มุมกว้าง */ if (!save.v && save.opt?.gk === 1) save.opt.gk = 2; // รุ่นเก่ามีแค่ มี/ไม่มีโกล
@@ -113,7 +113,7 @@ function tick() {
   if (mode === 'solo') i[0] = read();
   else if (mode === 'host') { i[0] = read(); lobby.slots.forEach((s, k) => { if (!k || !s || s.gone) return; const q = queues.get(k); if (!q) { i[k] = { mx: 0, mz: 0, b: 0 }; return; } if (q.q.length > 7) q.q.splice(0, q.q.length - 3).forEach(e => { q.cur = e; q.ack = e.s; }); const e = q.q.shift(); if (e) { q.cur = e; q.ack = e.s; } S.h[k].ack = q.ack; i[k] = q.cur; }); }
   else if (mode === 'guest') { const r = read(); r.s = seq; hist.push(r); if (hist.length > 90) hist.shift(); i[me] = r; if (seq % 2 === 0) { const l = hist.slice(-8), b = new ArrayBuffer(8 + l.length * 4), v = new DataView(b); v.setUint8(0, 1); v.setUint8(1, l.length); v.setUint32(4, seq); l.forEach((e, j) => { v.setInt8(8 + j * 4, Math.round(e.mx * 100)); v.setInt8(9 + j * 4, Math.round(e.mz * 100)); v.setUint16(10 + j * 4, e.b); }); if (net?.h) net.fast(net.h, b); } }
-  V.snap(S); step(S, i); V.record(S); if (mode === 'guest') V.nb.tick(S, me, V.px, V.pb);
+  V.snap(S); step(S, i); V.soft(S); V.record(S); if (mode === 'guest') V.nb.tick(S, me, V.px, V.pb);
   if (mode === 'host' && ++sndT % 2 === 0) { const b = packNet(S), v = new DataView(b); v.setUint8(0, 2); v.setUint16(2, sndT & 65535); for (const c of net.cs) net.fast(c, b); }
 }
 function advance(dt) { acc += Math.min(dt, .12); let n = 0; while (acc >= DT && n++ < 8) { acc -= DT; tick(); } if (acc > DT) acc = 0; }
@@ -216,7 +216,7 @@ function field(label, val, ph, max, f) { const l = document.createElement('label
 function drawTop() { // ช่องพิมพ์ด้านบน สร้างใหม่เฉพาะตอนเปลี่ยนหน้า จะได้ไม่หลุดระหว่างพิมพ์
   const e = $('#kTop'), T0 = myTeam(), t = tab === 'op' ? 1 - T0 : T0, k = [tab, T0, isGuest(), tab === 'ppl' ? mi + ':' + men().map(q => q.t + '' + q.r).join() : ''].join('|'); if (tab === 'ppl') { const q = $('#kMen'); if (q && topK === k) { drawMen(); return; } } if (topK === k && e.childNodes.length) return; topK = k; e.replaceChildren(); const o = curLook();
   if (tab === 'me' || tab === 'op' && !isGuest()) e.append(field('ชื่อทีม', o.tn[t], kitsOf(o).f[t].n, 14, v => { if (isGuest()) { later(() => net.send(net.h, { t: 'set', tn: v })); return; } opt.tn = [...(opt.tn || ['', ''])]; opt.tn[t] = v; store(); setTeams(look()); paintUI(); if (lobby) later(cast); }));
-  else if (tab === 'court' && !isGuest()) e.append(field('ข้อความกลางสนาม', o.ct, 'เดือด', 14, v => { opt.ct = v; store(); later(() => { if (tab === 'court' && ui.look) preview(); if (lobby) cast(); }); }));
+  else if (tab === 'court' && !isGuest()) e.append(field('ข้อความกลางสนาม', o.ct, 'ฟุตซอล', 14, v => { opt.ct = v; store(); later(() => { if (tab === 'court' && ui.look) preview(); if (lobby) cast(); }); }));
   else if (tab === 'ppl') { const d = document.createElement('div'), q = man(), m = document.createElement('div'); d.id = 'kMen'; m.className = 'mn'; const typed = v => { ui.zoom = 'back'; setMan(v); drawMen(); later(redress); }; const no = field('เบอร์', String(q.no), '', 2, v => { const n = parseInt(v, 10); if (n >= 0 && n < 100) typed({ no: n }); }); no.lastChild.inputMode = 'numeric'; m.append(field('ชื่อ', q.name, q.ph, 12, v => typed({ n: v })), no); e.append(d, m); drawMen(); }
 }
 function drawMen() { const L = men(), row = t => { const d = document.createElement('div'); d.className = 'mr'; d.append(...L.map((q, i) => [q, i]).filter(([q]) => q.t === t).map(([q, i]) => { const b = document.createElement('button'); b.textContent = q.me ? 'ฉัน' : q.name.trim() || q.ph; if (q.r === 5) b.textContent = 'โกล ' + b.textContent; b.style.setProperty('--c', kitsOf(curLook()).f[t].c); b.setAttribute('aria-pressed', i === mi); b.onclick = () => { sfx.ui(); mi = i; ui.zoom = null; drawLook(); preview(); }; return b; })); return d; }; $('#kMen').replaceChildren(...[myTeam(), 1 - myTeam()].map(row).filter(d => d.childNodes.length)); }
@@ -247,7 +247,7 @@ function drawLobby() {
 }
 for (const n of $$('.nm')) n.oninput = () => { meInfo.name = n.value.trim().slice(0, 12); store(); };
 const on = (q, f) => $(q).addEventListener('click', () => { unlock(); sfx.ui(); f(); });
-on('#goBot', () => show('setup')); on('#kOk', () => { ui.look = null; V.cut = true; attract(); show(ui.back); if (lobby) drawLobby(); }); on('#goHost', when(() => hostRoom())); on('#goJoin', () => { preNet(true); joinUI(''); show('join'); $('#rc').focus(); }); on('#sGo', when(solo)); on('#jGo', when(() => joinRoom($('#rc').value.trim(), !!byLink))); on('#lStart', startHost); on('#share', async () => { const l = link(); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: 'โต๊ะเล็กเดือด', text: 'มาเตะกัน รหัสห้อง ' + lobby.code, url: l }); else { await navigator.clipboard.writeText(l); toast('คัดลอกลิงก์แล้ว'); } } catch { toast(l); } });
+on('#goBot', () => show('setup')); on('#kOk', () => { ui.look = null; V.cut = true; attract(); show(ui.back); if (lobby) drawLobby(); }); on('#goHost', when(() => hostRoom())); on('#goJoin', () => { preNet(true); joinUI(''); show('join'); $('#rc').focus(); }); on('#sGo', when(solo)); on('#jGo', when(() => joinRoom($('#rc').value.trim(), !!byLink))); on('#lStart', startHost); on('#share', async () => { const l = link(); try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title: 'โต๊ะเล็ก', text: 'มาเตะกัน รหัสห้อง ' + lobby.code, url: l }); else { await navigator.clipboard.writeText(l); toast('คัดลอกลิงก์แล้ว'); } } catch { toast(l); } });
 for (const b of $$('.back')) b.addEventListener('click', () => { sfx.ui(); if (net) leave(); else show('home'); }); $('#rc').addEventListener('keydown', e => { if (e.key === 'Enter') when(joinRoom)(e.target.value.trim()); });
 let byLink = ''; function joinUI(code) { byLink = code; $('#rc').value = code; $('#rc').hidden = !!code; $('#jT').textContent = code ? 'เข้าห้อง ' + code : 'ใส่รหัสห้องของเพื่อน'; }
 addEventListener('pagehide', () => net?.close());

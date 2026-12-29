@@ -38,7 +38,7 @@ export class View {
   man({ kit, L }, i) { // สร้างนักบอลหนึ่งคนลงฉาก
     const p = this.S.p[i], { name, num } = L, pl = this.cast.make(kit, L), { g, b } = pl; this.sc.add(g);
     const ice = new T.Mesh(this.iceG ??= iceGeo(), new T.MeshStandardMaterial({ color: '#bfeeff', transparent: true, opacity: .42, roughness: .06, metalness: .1, envMapIntensity: 2.2, flatShading: true, depthWrite: false })); ice.visible = false; ice.position.y = .95; g.add(ice);
-    return Object.assign(pl, { rig: Object.assign(new Rig(b), { mo: !!pl.real }), ice, name, num, r: { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0 } });
+    return Object.assign(pl, { rig: new Rig(b), ice, name, num, r: { x: p.x, z: p.z, h: p.h, vx: 0, vz: 0 } });
   }
   dress(i) { const o = this.pp[i]; this.pp[i] = this.man(roster(this.S, this.names)[i], i); this.pp[i].r = o.r; this.sc.remove(o.g); this.trash(o.g); }
   // สลับภาพปกติ/สมจริงได้ระหว่างเกม: เตรียม shader ของโหมดสมจริงให้ครบก่อนค่อยสลับ ระหว่างรอยังเห็นภาพเดิม
@@ -56,7 +56,7 @@ export class View {
     const sc = this.sc = new T.Scene(); const vn = venueOf(S.cfg); setTeams(S.cfg); this.light(vn); sc.background = new T.Color(vn.bg); sc.fog = new T.Fog(...vn.fog); sc.environment = this.env; sc.environmentIntensity = .5; this.S = S; this.names = names;
     const key = this.key = new T.DirectionalLight(...vn.key2); key.position.set(7, 17, 9); key.castShadow = true; key.shadow.mapSize.set(this.q.sh, this.q.sh); const c = key.shadow.camera; c.left = -15; c.right = 15; c.top = 12; c.bottom = -12; c.near = 4; c.far = 40; key.shadow.normalBias = .025; key.shadow.bias = -.0004; key.shadow.radius = 3;
     const rim = new T.DirectionalLight(...vn.rim); rim.position.set(-9, 9, -12); const rim2 = new T.DirectionalLight(...vn.rim2); rim2.position.set(9, 7, -10); const hm = new T.HemisphereLight(...vn.hemi); this.pl = new T.PointLight('#ff7a2a', 0, 11, 1.6); for (const l of [key, rim, rim2, hm, this.pl]) { l.layers.enable(1); sc.add(l); } sc.add(key.target); { const sh = key.shadow, um = sh.updateMatrices; sh.updateMatrices = l => { um.call(sh, l); this.cam.layers.enable(1); }; sc.onBeforeRender = (_, s, cam) => { if (cam === this.cam) cam.layers.set(0); }; } // เงาใช้หุ่นหยาบในชั้น 1 เสมอ: เปิดชั้นนั้นเฉพาะจังหวะวาดเงา ภาพหลักเลือกของไปก่อนหน้าแล้ว จึงไม่ติดไปด้วย
-    this.ar = new Arena(sc, S, this.q); this.ar.ref.tRef.value = this.rt.texture;
+    this.ar = new Arena(sc, S, this.q); this.ar.ref.tRef.value = this.rt.texture; if (this.vid !== S.cfg.court) { this.cmp = this.vid === undefined ? 0 : 4; this.vid = S.cfg.court; } // เปลี่ยนสนาม: เตรียม shader ของที่ยังไม่โผล่ (โคมไฟ แสงฟุ้ง) ไว้ก่อน ไฮไลต์จะได้ไม่ค้าง
     // นักเตะ
     this.pp = roster(S, names).map((q, i) => this.man(q, i));
     // บอล
@@ -99,6 +99,7 @@ export class View {
   warm() { // เรียกทีละจังหวะตอนเครื่องว่าง คืน 0 เมื่อครบ, 2 = รอ worker อยู่
     this.wq ??= this.cast.warm([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 0, 2], [1, 0, 2], [0, 0, 3], [1, 0, 3], [0, 0, 4], [1, 0, 4]].map(a => ({ ...castOf(...a), gk: a[1] }))); const n = this.wq.next(); if (n.done) this.cast.slim(); return n.done ? 0 : n.value ? 2 : 1;
   }
+  soft(S) { if (S.bp) S.bp.forEach((q, i) => { if (S.b.own === i || abs(q[0]) + abs(q[1]) > .3) return; this.eo[i * 3] -= q[0]; this.eo[i * 3 + 1] -= q[1]; }); } // โดนเบียดตอนชนกัน: ภาพค่อยๆ เลื่อนตาม ไม่กระตุก
   px = o => { const p = this.S.p[o]; return [p.x + this.eo[o * 3], p.z + this.eo[o * 3 + 1]]; }; // ตำแหน่งนักเตะบนจอ (รวมส่วนต่างที่กำลังคลาย)
   get pb() { const b = this.S.b; return [b.x, b.y, b.z]; }
   snap(S) { const n = S.p.length, a = this.pv && this.pv.length === n * 3 + 3 ? this.pv : this.pv = new Float32Array(n * 3 + 3); for (let i = 0; i < n; i++) { a[i * 3] = S.p[i].x; a[i * 3 + 1] = S.p[i].z; a[i * 3 + 2] = S.p[i].h; } a[n * 3] = S.b.x; a[n * 3 + 1] = S.b.y; a[n * 3 + 2] = S.b.z; }
@@ -116,7 +117,7 @@ export class View {
     this.ev = n;
   }
   render(S, al, dt, me, ui) {
-    this.t += dt; const m = S.m, live = S; let replay = false; this.events(S);
+    this.t += dt; const m = S.m, live = S; let replay = false; this.events(S); if (this.cmp > 0 && !--this.cmp) this.compile().catch(() => { });
     if (m.phase === 2 && this.gF !== undefined && S.cfg.rp !== 0) { this.gT += dt; const n0 = max(0, this.gF - 130), n1 = min(this.buf.length - 1, this.gF + 26), f = n0 + (this.gT - 1.55) * 60 * .62; if (this.gT > 1.55 && f < n1 && this.buf.length > 60) { if (!this.rep) { this.rep = { side: rnd() < .5 ? 0 : 1 }; this.cut = true; this.pp.forEach(p => { p.rig.init = false; p.rig.la = -1; }); this.th.length = 0; } replay = true; const i = f | 0, RS = this.RS; unpack(RS, this.buf[i]); this.snapR ??= {}; const B = this.buf[min(n1, i + 1)], fr = f - i; this.RS2 ??= newState(S.cfg); if (this.RS2.p.length !== S.p.length) this.RS2 = newState(S.cfg); unpack(this.RS2, B); RS.p.forEach((p, j) => { const q = this.RS2.p[j]; p.x = lerp(p.x, q.x, fr); p.z = lerp(p.z, q.z, fr); p.h += angd(q.h, p.h) * fr; if (q.act === p.act && q.at > p.at) p.at = lerp(p.at, q.at, fr); let d = q.ph - p.ph; if (d < -.5) d += 1; p.ph += d * fr; }); for (const k of ['x', 'y', 'z']) RS.b[k] = lerp(RS.b[k], this.RS2.b[k], fr); S = RS; } else if (this.rep) { this.rep = null; this.cut = true; this.gF = undefined; this.pp.forEach(p => { p.rig.init = false; p.rig.la = -1; }); this.th.length = 0; } }
     else if (this.rep) { this.rep = null; this.cut = true; this.pp.forEach(p => { p.rig.init = false; p.rig.la = -1; }); this.th.length = 0; }
     ui.replay = replay; const b = S.b, n = S.p.length, pv = this.pv, eo = this.eo, ek = exp(-dt * 11); for (let i = 0; i < eo.length; i++) eo[i] *= ek;
@@ -184,6 +185,7 @@ export class View {
       const cm = this.cm | 0, h = S.h[me], gkh = h && h.on && h.pl >= 0 && S.p[h.pl].gk && S.b.own === h.pl, tj = gkh ? pickMate(S, h.pl, h.mx, h.mz) : -1, q = tj >= 0 ? this.pp[tj].r : h && h.on && h.pl >= 0 ? this.pp[h.pl].r : bp, zm = this.gz = lerp(this.gz || 1, gkh ? cm === 1 ? 1.55 : cm === 4 ? 1.08 : 1.28 : 1, min(1, dt * 3)), D = (10.2 + S.hl * .33) * (port ? 1.12 : 1) * (cm === 1 ? .74 : cm === 4 ? port ? 1.38 : 1.6 : 1) * zm, lim = max(0, S.hl - (cm === 1 ? 2.6 : cm === 4 ? port ? 5 : 8 : 4.2)), ox = port ? 0 : 1.7 * this.sd, wx = cm === 1 ? .58 : .74, wg = gkh ? .45 : wx, tx = clamp(bp.x * wg + q.x * (1 - wg) + (this.lead = lerp(this.lead || 0, clamp(S.b.vx * .22, -2.2, 2.2), min(1, dt * 1.6))), -lim, lim), tz0 = bp.z * .6 + q.z * .4, tz = tz0 + max(0, tz0 * this.sd - S.hw * .35) * this.sd * (cm === 1 ? .1 : .45); if (port) { P.set(tx, 4 + D * .86, tz * .5 + this.sd * D * .7); L.set(tx, .3, tz * .6 + this.sd * 2.1); fov = 50; } else { P.set(tx + ox, 3.6 + D * .46, tz * .55 + this.sd * D); L.set(tx + ox, .35, tz * .64 - this.sd * .35); fov = 23; } k = 4.2;
       if (cm === 1) { const z = bp.z * .72 + q.z * .28; k = 5.5; P.z += z * (port ? .3 : .32); L.z += z * (port ? .25 : .3); if (!port) P.y -= .6; } else if (cm === 2) { if (port) { P.set(tx * .8, 7 + D * 1.02, tz * .35 + this.sd * D * .5); L.set(tx * .8, 0, tz * .45 + this.sd * 1.6); fov = 56; } else { P.set(tx * .72 + ox * .5, 6.5 + D * .92, tz * .4 + this.sd * D * .74); L.set(tx * .72 + ox * .5, 0, tz * .45 + this.sd * .5); fov = 27; } }
     }
+    { const mh = ui.menu && !ui.look; if (mh || this.mh) for (const v of this.pp) v.g.visible = !mh || hypot(v.r.x - this.pos.x, v.r.z - this.pos.z) > 2.6; this.mh = mh; } // หน้าเมนู: คนที่เดินมาบังกล้องไม่ต้องวาด
     const low = this.pos.y < 4.5 && !(this.cm === 5 && !ui.menu && !replay); for (const q of this.ar.cones || []) q.visible = low; for (const q of this.ar.glows || []) q.visible = low; for (const q of this.ar.roof || []) q.visible = this.pos.y < 9; const f = this.cut ? 1 : 1 - exp(-dt * k); this.pos.lerp(P, f); this.look.lerp(L, f); this.fov += (fov - this.fov) * f; this.cut = false; this.shake *= exp(-dt * 6); const s = this.shake; c.position.set(this.pos.x + (rnd() - .5) * s, this.pos.y + (rnd() - .5) * s, this.pos.z + (rnd() - .5) * s); c.fov = this.fov; c.updateProjectionMatrix(); c.lookAt(this.look); c.updateMatrixWorld(); this.focus = c.position.distanceTo(_f.set(this.look.x, .9, this.look.z)); this.dof = ui.look === 'court' ? 0 : replay || ui.menu || ui.look ? 1 : this.cm === 5 ? .8 : this.cm === 3 ? .4 : .5; this.ar.clear(c.position, !ui.look);
   }
   draw(dt) {

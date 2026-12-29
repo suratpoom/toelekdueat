@@ -43,7 +43,17 @@ export const VENUES = [
     key2: ['#eef0ff', 2.05], rim: ['#48dcff', 2.1], rim2: ['#ff4fb4', 1.9], hemi: ['#d9d4ff', '#2b2358', .56], env: ['#0e0a22', '#120f28', [14.6, 14.8, 16.8], [2.6, .4, 1.9]] },
   { id: 'roof', n: 'ดาดฟ้ายามเย็น', base: 'acry', play: '#7f6bb4', out: ['#3b3569', 1], key: ['#f4a35a', .95], mid: ['#f4a35a', .95], line: '#fffaf2', ink: 'rgba(255,250,242,.95)', wear: 60, refl: .22, rough: .62, tint: '#ded6d2',
     bg: '#3d2b5e', fog: ['#8a5068', 46, 130], sub: '#4a4353', step: '#5b4a68', sky: 'dusk', steel: '#7b6d80', fence: '#e4d9dc', rows: 3, led: ['#1d1430', '#ff7d4d', '#fff1e2'], crowd: ['#ff7d4d', '#f0f0f0', '#5b4a9c', '#d8a24a', '#3a3f4a'],
-    key2: ['#ffd9ae', 2.35], rim: ['#ff9a72', 1.7], rim2: ['#a79cff', .9], hemi: ['#ffd6c4', '#6a5a94', .74], env: ['#6b4468', '#6e5f9c', [15.6, 12.6, 9.6], [2.8, 1.2, .7]] }];
+    key2: ['#ffd9ae', 2.35], rim: ['#ff9a72', 1.7], rim2: ['#a79cff', .9], hemi: ['#ffd6c4', '#6a5a94', .74], env: ['#6b4468', '#6e5f9c', [15.6, 12.6, 9.6], [2.8, 1.2, .7]] },
+  // 3 ด่านนี้ของรอบสนามปั้นใน places.js · pad = คอร์ตเป็นแผ่นวางบนพื้น gnd · scr = จอ [เยื้องข้าง, ห่างป้าย, สูง, ขนาด, อยู่หลังประตู] · ads = ข้อความป้าย · far = รัศมีฟ้า
+  { id: 'fair', n: 'งานวัด', base: 'fair', place: 'fair', gnd: 'dirt', pad: 2.6, play: '#24368c', out: ['#6d173b', 1], key: ['#d9780c', .95], mid: ['#bb2560', .94], line: '#fffaf0', ink: 'rgba(255,250,240,.95)', wear: 50, refl: 0, rough: .62, tint: '#d8d4d6',
+    bg: '#05021a', fog: ['#2a1636', 44, 120], sub: '#4a382c', sky: 'fair', still: 1, steel: '#b99561', fence: '#d9cfc4', rows: 0, scr: [7.4, 8.4, 6.6, .92], ads: ['งานวัดประจำปี', 'ปาโป่งแลกตุ๊กตา', 'ฟุตซอลโต๊ะเล็ก', 'ชิงช้าสวรรค์', 'รำวงคืนนี้'], led: ['#3a0d22', '#f2b21c', '#fff4dc', '#5a1020'], crowd: ['#f2b21c', '#f0f0f0', '#159a5a', '#e8458c', '#2456c8', '#3a3f4a'],
+    key2: ['#ffeccd', 2.1], rim: ['#b9a2ff', 1.35], rim2: ['#ffa45c', 1.15], hemi: ['#ffe0c4', '#6a4a3c', .62], env: ['#2c1838', '#6a4636', [16.8, 14.4, 11], [2.6, 1.1, .8]] },
+  { id: 'stadium', n: 'สนามบอล', base: 'pitch', place: 'bowl', gnd: 'grass', pad: .4, far: 74, out: ['#0f2f70', .96], key: ['#123f93', .93], mid: ['#123f93', .93], line: '#ffffff', ink: 'rgba(255,255,255,.95)', wear: 60, refl: 0, rough: .6, tint: '#c2beb6',
+    bg: '#000a2e', fog: ['#1b3a6b', 60, 190], sub: '#2c6a2a', sky: 'bowl', steel: '#8d9bb0', rows: 0, scr: [0, 16.6, 8.9, 1.5, 1], led: ['#08142e', '#f5c02c', '#f3f8ff', '#0a1a3a'], crowd: ['#f0f0f0', '#2450d8', '#d8a24a', '#c8352b', '#3a3f4a', '#f5c02c'],
+    key2: ['#f8fbff', 2.4], rim: ['#b4d2ff', 1.5], rim2: ['#ffe9c4', .7], hemi: ['#dbe9ff', '#4c7a3c', .7], env: ['#142a52', '#4a7a34', [17, 17.4, 18], [.7, .9, 1.4]] },
+  { id: 'aobt', n: 'สนาม อบต.', base: 'conc', place: 'aobt', gnd: 'lawn', day: 1, old: 1, play: '#1f7a49', out: ['#9c3d25', .88], key: ['#1d569e', .9], mid: ['#1d569e', .9], line: '#fbfaf2', ink: 'rgba(251,250,242,.92)', wear: 90, refl: 0, rough: .82, tint: '#b4b0a6', soft: 1,
+    bg: '#4d9ed4', fog: ['#c4dfee', 60, 190], sub: '#8b9a55', sky: 'day', steel: '#7f8f9c', fence: '#e6ebee', rows: 0, scr: [8.2, 7, 4.3, .62], ledK: .92, still: 1, ads: ['กีฬาต้านยาเสพติด', 'ฟุตซอลหมู่บ้าน', 'ออกกำลังกายทุกวัน', 'รวมพลังชุมชน', 'น้ำใจนักกีฬา'], led: ['#f4f1e6', '#1c5fb0', '#b3261e', '#ffffff'], crowd: ['#f2c12e', '#f0f0f0', '#2f8f5b', '#e07a9a', '#2d6cb4', '#e8812c', '#8a5aa8'],
+    key2: ['#fff2d8', 2.6], rim: ['#d3e6ff', 1.3], rim2: ['#fff0d2', .7], hemi: ['#e2f1ff', '#8d9272', .98], env: ['#9cc6e4', '#7f8d68', [15.4, 15, 14], [1.3, 1.5, 1.7]] }];
 export const venueOf = cfg => at(VENUES, cfg.court);
 
 // ---------- ลูกบอล ----------
