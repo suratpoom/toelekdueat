@@ -8,7 +8,7 @@ import { courtThumb } from './arena.js';
 import { Net, canNet, preNet } from './net.js';
 import { NetBall } from './netball.js';
 import { sfx, unlock, mute } from './audio.js';
-export const VER = '1.6.0', DATE = '2026-12-29';
+export const VER = '1.6.1', DATE = '2026-12-29';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], LS = 'toelek';
 const save = JSON.parse((() => { try { return localStorage.getItem(LS); } catch { return null; } })() || '{}');
 if (save.v < 3 || !save.v) { delete save.cam; if (save.opt) delete save.opt.sp; } /* v0.9.0: ความเร็วมี 5 ระดับ และกล้องเริ่มที่มุมกว้าง */ if (!save.v && save.opt?.gk === 1) save.opt.gk = 2; // รุ่นเก่ามีแค่ มี/ไม่มีโกล
@@ -258,7 +258,8 @@ const roomNames = () => lobby ? lobby.slots.filter(Boolean).map(who) : [meNow()]
 $('#skip').addEventListener('pointerdown', e => { e.preventDefault(); if (skN <= 0) skN = 5; }); $('#skip').addEventListener('click', e => { if (!e.detail && skN <= 0) skN = 5; }); on('#quit', () => { pause = true; $('#pause').hidden = false; drawLive(); }); on('#pHelp', help); on('#goHelp', help); on('#hGo', () => { $('#help').hidden = true; }); on('#pGo', () => { pause = false; $('#pause').hidden = true; }); on('#pEnd', () => { pause = false; $('#pause').hidden = true; leave(); }); on('#again', () => { if (mode === 'host') startHost(); else solo(); }); on('#eMenu', () => { $('#end').hidden = true; leave(); });
 function help() { $('#help').hidden = false; $('#help .hb').scrollTop = 0; }
 // ปรับระดับโกลกับบอทได้ระหว่างแมตช์ (เฉพาะเล่นกับบอท)
-function drawLive() {
+const perf = () => { if (!pause) return; const f = V.fps, r = $('#net').textContent; $('#pf').textContent = (f ? `ภาพ ${Math.round(f)} เฟรม/วิ` : '') + (f && r ? ' · ' : '') + (r ? `เน็ต ${r}` : ''); };
+function drawLive() { perf();
   const e = $('#pOpt'); const ar = locked(S, S.h[me].team) ? [] : [autoRow(drawLive)]; if (mode === 'guest') { e.replaceChildren(...ar, gfxRow(drawLive)); return; }
   e.replaceChildren(...ar, gfxRow(drawLive), ...ROW.filter(([k]) => k === 'sp' || mode === 'solo' && (k === 'diff' || k === 'pc' || k === 'ul' || k === 'rp' || k === 'gk' && S.cfg.gk)).map(([k, n, v]) => { const d = document.createElement('div'), l = document.createElement('span'), s = document.createElement('div'); d.className = 'row'; l.textContent = n; s.className = 'seg'; for (const [x, t] of v) { if (k === 'gk' && !x) continue; const b = document.createElement('button'); b.textContent = t; b.setAttribute('aria-pressed', +(k === 'sp' ? S.m.sp : S.cfg[k] ?? 1) === x); b.onclick = () => { S.cfg[k] = opt[k] = x; if (k === 'sp') S.m.sp = x; store(); sfx.ui(); drawLive(); }; s.append(b); } d.append(l, s); return d; }));
 }
