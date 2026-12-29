@@ -28,7 +28,7 @@ export class View {
     this.cast = new Cast(low ? { near: 1.75, far: 2.2, hn: 1.6, hf: 2.6, layers: 4, body: 512, head: 512 } : touch ? { near: 1.35, far: 2.0, hn: 1.25, hf: 2.3, layers: 6, body: 1024, head: 512, nm: 512 } : {}); this.post = new Post(r); this.rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, samples: 0 });
     // การ์ดจอหลุด (มือถือแรมเต็ม สลับแอป ไดรเวอร์รีเซ็ต): three สร้างของคืนให้เกือบหมด ยกเว้นแสงรอบตัวที่วาดเก็บไว้ในการ์ดจอ ไม่ทำใหม่ตัวคนจะดำ
     this.lost = 0; this.nl = 0; canvas.addEventListener('webglcontextlost', () => { this.lost = performance.now() || 1; this.nl++; this.onlost?.(); }); canvas.addEventListener('webglcontextrestored', () => { this.lost = 0; this.back(); this.onback?.(); });
-    addEventListener('resize', () => this.size()); this.size(); this.w = { n: 0, s: 0, b: 0, j: 0, h: 0, bad: 0, ok: 0, no: 0, av: 0, skip: 90 }; this.fps = 0; try { localStorage.removeItem('toelek_q2'); const [n, c] = (localStorage.getItem('toelek_q3') || '0').split(','); this.cb = !!+c; this.lower((+n || 0) - 1); } catch { /* โหมดส่วนตัว */ }
+    addEventListener('resize', () => this.size()); this.size(); this.w = { n: 0, s: 0, b: 0, j: 0, h: 0, bad: 0, ok: 0, no: 0, av: 0, skip: 3000 }; this.fps = 0; try { localStorage.removeItem('toelek_q2'); const [n, c] = (localStorage.getItem('toelek_q3') || '0').split(','); this.cb = !!+c; this.lower((+n || 0) - 1); } catch { /* โหมดส่วนตัว */ }
   }
   // ลดคุณภาพทีละขั้น: ความคมชัด → ฉากหลังเบลอ → เงาสะท้อน → โมเดลไกลแบบเบา → แสงฟุ้ง → เงา → ความคมชัดอีก
   lower(n) { // cb = คอขวดอยู่ที่ CPU: ลดจำนวนของที่ต้องสั่งวาดก่อน ลดความคมไปก็ไม่ช่วย
@@ -197,10 +197,10 @@ export class View {
   }
   // ดูทีละช่วงราว 1.5 วิ ว่าเฟรมหลุดกี่ % (h = ค้างยาวโดด ๆ ทั้งที่เฟรมอื่นทันจอ = โปรแกรมอื่นแย่งเครื่อง ไม่นับ) · หลุดหนัก = ลดทันที หลุดนิดหน่อยสองช่วงติด = ลดหนึ่งขั้น · ลดแล้วไม่เร็วขึ้นสามครั้ง = ต้นเหตุไม่ใช่ภาพ (เครื่องกำลังทำงานอื่น) หยุดลด และรอบหน้าเริ่มที่ขั้นเดิม · บนคอมถ้าลื่นต่อเนื่อง 20 วิ รอบหน้าลองภาพดีขึ้นอีกขั้น
   pace(d, js) {
-    const w = this.w; if (w.skip > 0) { w.skip--; return; } w.n++; w.s += d; w.j += js; if (d > 25) w.b++; if (d > 45) w.h++; if (w.s < 1500) return;
+    const w = this.w; if (w.skip > 0) { w.skip -= d; return; } w.n++; w.s += d; w.j += js; if (d > 25) w.b++; if (d > 45) w.h++; if (w.s < 1500) return;
     const av = w.s / w.n, bad = (w.b - (av < 28 ? w.h : 0)) / w.n, jv = w.j / w.n; this.fps = 1000 / av; w.n = w.s = w.b = w.j = w.h = 0; if (w.av) { if (av > w.av * .95) { if (!w.no++) w.l0 = w.l1; if (w.no === 3) { w.rs = true; this.keep(w.l0); } } else w.no = 0; w.av = 0; }
     if (bad < .02) { w.bad = 0; if (++w.ok === 14) { if (!w.rs) this.keep(this.touch || this.lv < 3 ? this.lv : this.lv - 1); w.no = 0; w.rs = false; } return; } w.ok = 0; if (bad < .07 || w.no >= 3) { w.bad = 0; return; } if (bad < .35 && ++w.bad < 2) return;
-    this.cb = jv > av * .45; w.bad = 0; w.av = av; w.skip = 12; w.l1 = this.lv; this.lower(bad > .8 && av > 34 ? 2 : 1); if (this.lv !== w.l1) this.keep(); else w.no = 3;
+    this.cb = jv > av * .45; w.bad = 0; w.av = av; w.skip = 200; w.l1 = this.lv; this.lower(bad > .8 && av > 34 ? 2 : 1); if (this.lv !== w.l1) this.keep(); else w.no = 3;
   }
   keep(n = this.lv) { if (!/[?&]shot/.test(location.search)) try { localStorage.setItem('toelek_q3', n + ',' + (this.cb ? 1 : 0)); } catch { /* โหมดส่วนตัว */ } }
 }
