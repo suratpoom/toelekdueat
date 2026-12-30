@@ -21,14 +21,18 @@ export const SLOTC = ['#35e0ff', '#ff5cc8', '#a8ff3e', '#c39bff', '#ff9a3d', '#6
 function roster(S, names) { const kits = kitsOf(S.cfg); return S.p.map((p, i) => { const hs = names.find(n => n && n.pl === i), r = p.gk ? 5 : p.role, q = hs ? hs.look : S.cfg.sq?.[p.team]?.[r], name = hs ? hs.name : q?.n || nickOf(p.team, r), num = q?.no ?? numOf(r), w = wear(q); return { kit: (p.gk ? kits.g : kits.f)[p.team], L: { ...(q?.c >= 0 && q.c < 12 ? castAt(q.c | 0) : castOf(p.team, p.gk, p.role)), ...w, num, name, cap: !!hs } }; }); }
 
 export class View {
-  constructor(canvas) {
-    const low = /[?&]low/.test(location.search), touch = this.touch = matchMedia('(pointer:coarse)').matches; this.q = { low, post: low ? 0 : 2, reflect: !low, dpr: min(devicePixelRatio || 1, 1.75), sh: low || touch ? 1024 : 2048 }; this.lv = 0;
+  constructor(canvas, eco = false) { // eco = ประหยัดแบต: ความคม 1.25 ไม่มีเงาสะท้อนพื้น (การ์ดจอทำงานน้อยลงราว 40%)
+    const low = /[?&]low/.test(location.search), touch = this.touch = matchMedia('(pointer:coarse)').matches; this.q = { low, sh: low || touch ? 1024 : 2048 }; this.gap = 0;
     const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: /[?&]shot/.test(location.search) }); r.setPixelRatio(this.q.dpr); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = .98; r.info.autoReset = false; r.debug.checkShaderErrors = /[?&]shot/.test(location.search);
     this.cam = new T.PerspectiveCamera(34, 1, .3, 140); this.vc = new T.PerspectiveCamera(); this.vc.layers.set(1); this.look = new T.Vector3(); this.pos = new T.Vector3(0, 10, 18); this.fov = 34; this.t = 0; this.shake = 0;
     this.cast = new Cast(low ? { near: 1.75, far: 2.2, hn: 1.6, hf: 2.6, layers: 4, body: 512, head: 512 } : touch ? { near: 1.35, far: 2.0, hn: 1.25, hf: 2.3, layers: 6, body: 1024, head: 512, nm: 512 } : {}); this.post = new Post(r); this.rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, samples: 0 });
     // การ์ดจอหลุด (มือถือแรมเต็ม สลับแอป ไดรเวอร์รีเซ็ต): three สร้างของคืนให้เกือบหมด ยกเว้นแสงรอบตัวที่วาดเก็บไว้ในการ์ดจอ ไม่ทำใหม่ตัวคนจะดำ
     this.lost = 0; this.nl = 0; canvas.addEventListener('webglcontextlost', () => { this.lost = performance.now() || 1; this.nl++; this.onlost?.(); }); canvas.addEventListener('webglcontextrestored', () => { this.lost = 0; this.back(); this.onback?.(); });
-    addEventListener('resize', () => this.size()); this.size(); this.w = { n: 0, s: 0, b: 0, j: 0, h: 0, bad: 0, ok: 0, no: 0, av: 0, skip: 3000 }; this.fps = 0; try { localStorage.removeItem('toelek_q2'); const [n, c] = (localStorage.getItem('toelek_q3') || '0').split(','); this.cb = !!+c; this.lower((+n || 0) - 1); } catch { /* โหมดส่วนตัว */ }
+    addEventListener('resize', () => this.size()); this.fps = 0; this.setEco(eco);
+  }
+  setEco(eco) { // เริ่มที่ภาพของโหมดนั้น แล้วลดต่อตามที่เคยจำไว้ (จำแยกกันสองโหมด)
+    const q = this.q, c = this.cast, sh = q.low || this.touch ? 1024 : 2048; this.eco = !!eco; q.post = q.low ? 0 : 2; q.reflect = !q.low && !eco; q.dpr = min(devicePixelRatio || 1, eco ? 1.25 : 1.75); if (c.lite) { c.lite = false; c.dirty = (c.dirty || 0) + 1; } if (q.sh !== sh) { q.sh = sh; if (this.key) { this.key.shadow.mapSize.set(sh, sh); this.key.shadow.map?.dispose(); this.key.shadow.map = null; } }
+    this.lv = 0; this.cb = false; this.w = { n: 0, s: 0, b: 0, j: 0, h: 0, bad: 0, ok: 0, no: 0, av: 0, skip: 3000 }; try { localStorage.removeItem('toelek_q2'); const [n, c] = (localStorage.getItem(this.eco ? 'toelek_q3e' : 'toelek_q3') || '0').split(','); this.cb = !!+c; this.lower((+n || 0) - 1); } catch { /* โหมดส่วนตัว */ } this.size();
   }
   // ลดคุณภาพทีละขั้น: ความคมชัด → ฉากหลังเบลอ → เงาสะท้อน → โมเดลไกลแบบเบา → แสงฟุ้ง → เงา → ความคมชัดอีก
   lower(n) { // cb = คอขวดอยู่ที่ CPU: ลดจำนวนของที่ต้องสั่งวาดก่อน ลดความคมไปก็ไม่ช่วย
@@ -193,7 +197,7 @@ export class View {
     const mir = this.q.reflect && this.ar.v.refl > 0; if (mir) { const v = this.vc; v.position.set(c.position.x, -c.position.y, c.position.z); c.getWorldDirection(_v); _w.set(0, 1, 0).applyQuaternion(c.quaternion); v.up.set(_w.x, -_w.y, _w.z); v.lookAt(c.position.x + _v.x, -(c.position.y + _v.y), c.position.z + _v.z); v.projectionMatrix.copy(c.projectionMatrix); v.projectionMatrixInverse.copy(c.projectionMatrixInverse); v.updateMatrixWorld(); this.ar.ref.mRef.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(v.projectionMatrix).multiply(v.matrixWorldInverse); const bg = sc.background; sc.background = null; r.setRenderTarget(this.rt); r.setClearColor(0, 1); r.clear(); r.render(sc, v); r.setRenderTarget(null); sc.background = bg; }
     this.ar.ref.kRef.value = mir ? this.ar.v.refl : 0; const fx = !!this.cast.real; this.ar.fx.value = fx ? 1 : 0; this.cs.visible = fx; if (!fx) r.render(sc, c); else this.post.draw(sc, c, this.q.post, this.focus || 14, this.t, this.dof); if (this.old) this.free();
     // ปรับคุณภาพเองถ้าเครื่องไม่ไหว
-    const n = performance.now(), d = n - (this.ln || n); this.ln = n; if (d < 350 && !this.cast.fly.size && !document.hidden) this.pace(min(d, 120), n - (this.t0 || n));
+    const n = performance.now(), d = n - (this.ln || n); this.ln = n; if (this.gap < 20 && d < 350 && !this.cast.fly.size && !document.hidden) this.pace(min(d, 120), n - (this.t0 || n));
   }
   // ดูทีละช่วงราว 1.5 วิ ว่าเฟรมหลุดกี่ % (h = ค้างยาวโดด ๆ ทั้งที่เฟรมอื่นทันจอ = โปรแกรมอื่นแย่งเครื่อง ไม่นับ) · หลุดหนัก = ลดทันที หลุดนิดหน่อยสองช่วงติด = ลดหนึ่งขั้น · ลดแล้วไม่เร็วขึ้นสามครั้ง = ต้นเหตุไม่ใช่ภาพ (เครื่องกำลังทำงานอื่น) หยุดลด และรอบหน้าเริ่มที่ขั้นเดิม · บนคอมถ้าลื่นต่อเนื่อง 20 วิ รอบหน้าลองภาพดีขึ้นอีกขั้น
   pace(d, js) {
@@ -202,7 +206,7 @@ export class View {
     if (bad < .02) { w.bad = 0; if (++w.ok === 14) { if (!w.rs) this.keep(this.touch || this.lv < 3 ? this.lv : this.lv - 1); w.no = 0; w.rs = false; } return; } w.ok = 0; if (bad < .07 || w.no >= 3) { w.bad = 0; return; } if (bad < .35 && ++w.bad < 2) return;
     this.cb = jv > av * .45; w.bad = 0; w.av = av; w.skip = 200; w.l1 = this.lv; this.lower(bad > .8 && av > 34 ? 2 : 1); if (this.lv !== w.l1) this.keep(); else w.no = 3;
   }
-  keep(n = this.lv) { if (!/[?&]shot/.test(location.search)) try { localStorage.setItem('toelek_q3', n + ',' + (this.cb ? 1 : 0)); } catch { /* โหมดส่วนตัว */ } }
+  keep(n = this.lv) { if (!/[?&]shot/.test(location.search)) try { localStorage.setItem(this.eco ? 'toelek_q3e' : 'toelek_q3', n + ',' + (this.cb ? 1 : 0)); } catch { /* โหมดส่วนตัว */ } }
 }
 const LOW = 170; // ตัวสูงบนจอน้อยกว่านี้ (จุดภาพจริง) ใช้หุ่นเบา สามเหลี่ยมเล็กกว่าจุดภาพ มองไม่ต่าง
 const _m = new T.Matrix4(), _f = new T.Vector3(), _v = new T.Vector3(), _w = new T.Vector3(), _q = new T.Quaternion(), _p = new T.Vector3(), _s = new T.Vector3(), _l = new T.Vector3();
