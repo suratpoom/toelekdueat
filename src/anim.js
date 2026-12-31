@@ -14,12 +14,13 @@ const kf = (t, a) => { if (t <= a[0][0]) return a[0][1]; for (let i = 1; i < a.l
 const env = (t, i, o, d) => ss(0, i, t) * (1 - ss(d - o, d, t));
 const toeY = h => .115 * sin(h) + .085 * cos(h), toeF = h => .115 - .115 * cos(h) + .085 * sin(h), heelF = h => .05 - .05 * cos(h) + .085 * sin(h); // เขย่งปลายเท้า: ข้อเท้าสูงเท่าไร เลื่อนหน้าเท่าไร · ลงส้น: ข้อเท้าอยู่หลังจุดแบนเท่าไร
 
+const soleY = p => p > 0 ? .085 * cos(p) + .05 * sin(p) : toeY(-p), soleF = p => p > 0 ? -heelF(p) : toeF(-p); // มุมเท้า p: ข้อเท้าสูงเท่าไร และเลื่อนหน้าเท่าไร โดยจุดที่แตะพื้นอยู่ที่เดิม
 const KA = new Float32Array(30), KB = new Float32Array(30), fq = new Float32Array(6), nm = { x: 0, z: 0, y: 0, pi: 0, toe: 0, kn: 0 }; // ท่าเตะ: ตอนนี้ / ตอนโดนบอล · เท้าตามท่าคนจริง
 const SOFT = new Set([A.DIVE, A.SIDE, A.CATCH, A.BIKE, A.HEAD, A.FALL, A.CELEB]), KICK = new Set([A.SHOT, A.ULT, A.PASS, A.LOB, A.HEEL, A.VOLLEY, A.TACKLE, A.CHEST]);
 const LIFT = new Set([A.SHOT, A.ULT, A.PASS, A.LOB, A.TACKLE, A.STEP, A.CUT, A.PANNA, A.HEAD]);
 const _xz = [0, 0], piv = (q, y) => { const e = q.pp > .03 ? -.05 : .115; q.x += (sin(q.y) - sin(y)) * e; q.z += (cos(q.y) - cos(y)) * e; q.y = y; }; // หมุนเท้าที่เหยียบอยู่บนปลายเท้า (หรือบนส้นถ้าเพิ่งลงส้น) จุดที่แตะพื้นอยู่กับที่
 export class Rig {
-  constructor(bones) { this.b = bones; this.o = new Float32Array(NP); this.off = new Float32Array(NP); this.prev = new Float32Array(NP); this.fp = new Float32Array(NP); this.fv = new Float32Array(NP); this.ow = [0, 0]; this.offT = 1; this.la = -1; this.ax = 0; this.az = 0; this.hy = 0; this.hp = 0; this.w = 0; this.gw = 0; this.ht = 0; this.df = 0; this.dp = 0; this.dv = 0; this.sd = 0; this.nx = 0; this.nz = 0; this.yl = 0; this.yv = 0; this.rh = 0; this.rw = 0; this.po = 0; this.rs = false; this.bk = false; this.init = false; this.br = Math.random() * 9; this.fs = [0, 1].map(() => ({ x: 0, z: 0, y: 0, on: true, k: 0, d: 1, tl: 9, ex: 0, ez: 0, m: 0, far: false, wt: false, ap: 0, t: -1, fx: 0, fz: 0, fy: 0, e: 0, py: .085, pp: 0, oy: 0, op: 0, st: true })); this.fc = 0; this.slow = true; this.fr = false; }
+  constructor(bones) { this.b = bones; this.wr = [0, 0]; this.wd = [0, 0]; this.legOk = [false, false]; this.legQ = [0, 1, 2, 3].map(() => new T.Quaternion()); this.o = new Float32Array(NP); this.off = new Float32Array(NP); this.prev = new Float32Array(NP); this.fp = new Float32Array(NP); this.fv = new Float32Array(NP); this.ow = [0, 0]; this.offT = 1; this.la = -1; this.ax = 0; this.az = 0; this.hy = 0; this.hp = 0; this.w = 0; this.gw = 0; this.ht = 0; this.df = 0; this.dp = 0; this.dv = 0; this.sd = 0; this.nx = 0; this.nz = 0; this.yl = 0; this.yv = 0; this.rh = 0; this.rw = 0; this.po = 0; this.rs = false; this.bk = false; this.init = false; this.br = Math.random() * 9; this.fs = [0, 1].map(() => ({ x: 0, z: 0, y: 0, on: true, k: 0, d: 1, tl: 9, ex: 0, ez: 0, m: 0, far: false, wt: false, ap: 0, t: -1, fx: 0, fz: 0, fy: 0, e: 0, py: .085, pp: 0, oy: 0, op: 0, st: true })); this.fc = 0; this.slow = true; this.fr = false; }
   // r: {x,z,h,vx,vz}, p: สถานะจาก sim, ball: {x,y,z}, own, m: match, i: ลำดับ
   update(r, p, ball, own, S, i, dt, time) {
     if (p.act === A.FREEZE && this.init) return; const o = this.o, sh = sin(r.h), ch = cos(r.h), v = hypot(r.vx, r.vz);
@@ -58,8 +59,9 @@ export class Rig {
     // ลำตัวกับแขนไล่ตามท่าแบบมีน้ำหนัก (สปริงหน่วงพอดี) · ท่าเซฟ/โหม่ง/ล้มต้องตรงจังหวะ ใช้วิธีเฉลี่ยรอยต่อแทน
     if (p.act !== this.la) { if (this.init) for (let k = 0; k < NP; k++) this.off[k] = this.prev[k] - o[k]; this.off[11] = angd(this.prev[11], o[11]); for (let s = 0; s < 2; s++) if (this.ow[s] < .05) for (let q = FT[s]; q < FT[s] + 8; q++) this.off[q] = 0; this.offT = 0; this.so = SOFT.has(p.act) || SOFT.has(this.la); this.la = p.act; }
     if (this.offT < 1) { this.offT = min(1, this.offT + dt / .16); const k = (1 - this.offT) ** 2 * (1 + 2 * this.offT); for (let s = 0; s < 2; s++) if (this.so || p.act && this.ow[s] > 0) for (let q = FT[s]; q < FT[s] + 8; q++) o[q] += this.off[q] * k; if (this.so) for (let q = 0; q < NP; q++) if (q < 13 || q > 28) o[q] += this.off[q] * k; }
-    { const f = this.fp, u = this.fv, hard = !this.init || !(dt > 0) || SOFT.has(p.act), W = this.so ? 70 : p.act ? 62 : 34, e = exp(-W * dt); for (let q = 0; q < NP; q++) { if (q > 10 && q < 29) continue; if (hard) { u[q] = this.init && dt > 0 ? (o[q] - f[q]) / dt : 0; f[q] = o[q]; continue; } const d = f[q] - o[q], t = (u[q] + W * d) * dt; u[q] = (u[q] - W * t) * e; o[q] = f[q] = o[q] + (d + t) * e; } }
-    o[3] += this.yl; this.reach(o, p, dt); this.clear(o, R, hs, hc, p, dt);
+    { const f = this.fp, u = this.fv, hard = !this.init || !(dt > 0) || SOFT.has(p.act), W0 = this.so ? 70 : p.act ? 62 : 34, e0 = exp(-W0 * dt), W1 = W0 * .65, e2 = exp(-W1 * dt); for (let q = 0; q < NP; q++) { if (q > 10 && q < 29) continue; const el = q === AR[0] + 3 || q === AR[1] + 3, W = el ? W1 : W0, e = el ? e2 : e0; if (hard) { u[q] = this.init && dt > 0 ? (o[q] - f[q]) / dt : 0; f[q] = o[q]; continue; } const d = f[q] - o[q], t = (u[q] + W * d) * dt; u[q] = (u[q] - W * t) * e; o[q] = f[q] = o[q] + (d + t) * e; }
+      if (dt > 0) { const k = 1 - exp(-dt * 15); for (let s = 0; s < 2; s++) { const a = AR[s]; this.wr[s] += (.36 * Math.tanh((u[a] * .8 + u[a + 3]) * .1) - this.wr[s]) * k; this.wd[s] += (.2 * Math.tanh(u[a + 1] * .1) - this.wd[s]) * k; } } } // ศอกตามหลังไหล่นิดหนึ่ง ข้อมือผ่อนตามแรงเหวี่ยงแขน (ไม่เกิน 21°)
+    o[3] += this.yl; this.reach(o, p, dt); this.clear(o, R, hs, hc, p, dt); this.ankle(o, dt);
     this.prev.set(o); this.init = true; this.solve(o); this.hands(o, r, p, ball, own && S.b.hold && !((p.act === A.LOB || p.act === A.SHOT) && p.at > -.07), dt); this.fc = cl((o[FT[0] + 2] - o[FT[1] + 2]) / .62, -1, 1);
     for (let s = 0; s < 2; s++) if (this.ow[s] > .85) { const f = FT[s]; if (KICK.has(p.act) && !this.kl || o[f + 1] > .2) this.air(s, R, hs, hc, o); else { this.plant(s, R, hs, hc, o[f], o[f + 2], R.h + o[f + 4], o); if (KICK.has(p.act)) this.fs[s].tl = -.03; } }
     if (p.act === A.HEAD) for (let s = 0; s < 2; s++) if (this.hl[s] === 1) { this.hl[s] = 2; if (this.ow[s] > .04) { this.plant(s, r, sh, ch, o[FT[s]], o[FT[s] + 2], r.h + o[FT[s] + 4], o); this.fs[s].tl = -.03; this.rs = true; } } // ลงจากโหม่งแล้ว: เท้าแตะตรงไหนปักตรงนั้น // ท่าที่คุมเท้าเอง: จบแล้วเดินต่อจากเท้าที่อยู่จริง
@@ -264,15 +266,31 @@ export class Rig {
       const Qu = basis(new T.Quaternion(), td, sd), Qf = basis(new T.Quaternion(), sd, td.clone().negate()); b[BN.ua[i]].quaternion.slerp(Qc.clone().invert().multiply(Qu), w); b[BN.fa[i]].quaternion.slerp(Qu.clone().invert().multiply(Qf), w); b[BN.ha[i]].quaternion.slerp(new T.Quaternion().setFromAxisAngle(ZA, -sx * .04), w);
     }
   }
+  // ต้นขา (_q[5]) กับหน้าแข้ง (_q[6]) จากตำแหน่งข้อเท้า
+  limb(o, s, Qp) {
+    const sx = s ? 1 : -1, f = FT[s], H = _v[0].set(D.hip[0] * sx, D.hip[1] - D.hipY, 0).applyQuaternion(Qp).add(this.b[0].position), G = _v[1].set(o[f], o[f + 1], o[f + 2]), u = _v[2].copy(G).sub(H), dist = u.length(), dd = dist > .815 ? .815 + .02 * (1 - exp((.815 - dist) / .02)) : max(dist, .22); u.multiplyScalar(1 / (dist || 1));
+    const pole = _v[3].set(sin(o[f + 7]), 0, cos(o[f + 7])).applyQuaternion(Qp), vv = _v[4].copy(pole).addScaledVector(u, -pole.dot(u)).normalize(), ca = cl((D.th * D.th + dd * dd - D.sn * D.sn) / (2 * D.th * dd), -1, 1), sa = Math.sqrt(1 - ca * ca), td = _v[5].copy(u).multiplyScalar(ca).addScaledVector(vv, sa);
+    const knee = _v[6].copy(H).addScaledVector(td, D.th), sd = _v[7].copy(H).addScaledVector(u, dd).sub(knee).normalize(); basis(_q[5], td, vv); basis(_q[6], sd, vv);
+  }
+  // ข้อเท้าหมุนได้แค่เท่าคนจริง: บิดเกิน = หันเข่าตามเท้า (ขาที่ท่าเตะคุมอยู่ = หันเท้ากลับ) · กระดกเกิน = ยกส้น (ปลายเท้าอยู่จุดเดิม) · พลิกเกิน = เอียงฝ่าเท้าขึ้นขอบ
+  ankle(o, dt) {
+    this.legOk[0] = this.legOk[1] = false;
+    if (o[12] > .01) { for (const q of this.fs) q.ex2 = q.ez2 = 0; return; } const Qp = _q[0].setFromEuler(_e.set(o[4], o[3], o[5], 'YXZ')); this.b[0].position.set(o[0], o[1], o[2]);
+    for (let s = 0; s < 2; s++) {
+      const f = FT[s], q = this.fs[s], loc = () => { this.limb(o, s, Qp); return twist(_q[7].copy(_q[6]).invert().multiply(_q[8].setFromEuler(_e.set(-o[f + 3], o[f + 4], o[f + 5], 'YXZ')))); };
+      let t = loc(); const tw = cl(t[1] - lim(t[1], .35, .6), -1, 1), aw = this.ow[s]; if (tw) { o[f + 7] += tw * (1 - aw); o[f + 4] -= tw * aw; t = loc(); }
+      const x = -t[0], ks = dt > 0 ? 1 - exp(-dt * 40) : 0, ex = q.ex2 = (q.ex2 || 0) + ((x > 0 ? x - lim(x, .62, .77) : x + lim(-x, .85, 1.08)) - (q.ex2 || 0)) * ks, ez = q.ez2 = (q.ez2 || 0) + (t[2] - lim(t[2], .42, .62) - (q.ez2 || 0)) * ks; if (abs(ex) + abs(ez) < 1e-4) { this.legOk[s] = true; this.legQ[s * 2].copy(_q[5]); this.legQ[s * 2 + 1].copy(_q[6]); continue; } // ไม่ต้องแก้ข้อเท้า: จำท่าขาไว้ใช้ต่อ ไม่คิดซ้ำ
+     
+      const pi = o[f + 3], n = pi - ex, g = 1 - ss(.01, .08, o[f + 1] - soleY(pi)), m = (soleF(n) - soleF(pi)) * g, l = .085 * sin(ez) * g, sy = sin(o[f + 4]), cy = cos(o[f + 4]); o[f] += sy * m + cy * l; o[f + 2] += cy * m - sy * l; o[f + 1] += (soleY(n) - soleY(pi) + .085 * (cos(ez) - 1) + .04 * abs(sin(ez))) * g; o[f + 3] = n; o[f + 5] -= ez; if (n < pi && n < 0) o[f + 6] = max(o[f + 6], -n * g);
+    }
+  }
   solve(o) {
     const b = this.b, e = _e, Qp = _q[0].setFromEuler(e.set(o[4], o[3], o[5], 'YXZ')); b[0].position.set(o[0], o[1], o[2]); b[0].quaternion.copy(Qp);
     b[1].quaternion.setFromEuler(e.set(o[7] * .45, o[6] * .4, o[8] * .45, 'YXZ')); b[2].quaternion.setFromEuler(e.set(o[7] * .55, o[6] * .6, o[8] * .55, 'YXZ')); const Qc = _q[1].copy(Qp).multiply(b[1].quaternion).multiply(b[2].quaternion);
     const Qh = _q[2].setFromEuler(e.set(o[10], o[9], o[HR], 'YXZ')), rel = _q[3].copy(Qc).invert().multiply(Qh); b[3].quaternion.identity().slerp(rel, .42); b[4].quaternion.copy(b[3].quaternion).invert().multiply(rel);
     for (let s = 0; s < 2; s++) {
-      const sx = s ? 1 : -1, a = AR[s]; b[BN.ua[s]].quaternion.setFromAxisAngle(ZA, sx * o[a + 1] * cl(cos(o[a]) * 2.2, -1, 1)).multiply(_q[4].setFromAxisAngle(XA, -o[a])).multiply(_q[4].setFromAxisAngle(YA, -sx * o[a + 2])); b[BN.fa[s]].quaternion.setFromAxisAngle(XA, -max(.04, o[a + 3])); b[BN.ha[s]].quaternion.setFromAxisAngle(XA, -.12);
-      const f = FT[s], H = _v[0].set(D.hip[0] * sx, D.hip[1] - D.hipY, 0).applyQuaternion(Qp).add(b[0].position), G = _v[1].set(o[f], o[f + 1], o[f + 2]), u = _v[2].copy(G).sub(H), dist = u.length(), dd = dist > .815 ? .815 + .02 * (1 - exp((.815 - dist) / .02)) : max(dist, .22); u.multiplyScalar(1 / (dist || 1));
-      const pole = _v[3].set(sin(o[f + 7]), 0, cos(o[f + 7])).applyQuaternion(Qp), vv = _v[4].copy(pole).addScaledVector(u, -pole.dot(u)).normalize(), ca = cl((D.th * D.th + dd * dd - D.sn * D.sn) / (2 * D.th * dd), -1, 1), sa = Math.sqrt(1 - ca * ca), td = _v[5].copy(u).multiplyScalar(ca).addScaledVector(vv, sa);
-      const knee = _v[6].copy(H).addScaledVector(td, D.th), sd = _v[7].copy(H).addScaledVector(u, dd).sub(knee).normalize(), Qt = basis(_q[5], td, vv), Qs = basis(_q[6], sd, vv);
+      const sx = s ? 1 : -1, a = AR[s]; b[BN.ua[s]].quaternion.setFromAxisAngle(ZA, sx * o[a + 1] * cl(cos(o[a]) * 2.2, -1, 1)).multiply(_q[4].setFromAxisAngle(XA, -o[a])).multiply(_q[4].setFromAxisAngle(YA, -sx * o[a + 2])); b[BN.fa[s]].quaternion.setFromAxisAngle(XA, -max(.04, o[a + 3])); b[BN.ha[s]].quaternion.setFromAxisAngle(XA, this.wr[s] - .12).multiply(_q[4].setFromAxisAngle(ZA, -sx * this.wd[s]));
+      const f = FT[s]; if (!this.legOk[s]) this.limb(o, s, Qp); const Qt = this.legOk[s] ? this.legQ[s * 2] : _q[5], Qs = this.legOk[s] ? this.legQ[s * 2 + 1] : _q[6];
       b[BN.th[s]].quaternion.copy(Qp).invert().multiply(Qt); b[BN.sh[s]].quaternion.copy(Qt).invert().multiply(Qs);
       const Qf = _q[7].setFromEuler(e.set(-o[f + 3], o[f + 4], o[f + 5], 'YXZ')); if (o[12] > .001) Qf.slerp(_q[8].copy(Qs).multiply(_q[4].setFromAxisAngle(XA, .75)), o[12]);
       b[BN.ft[s]].quaternion.copy(Qs).invert().multiply(Qf); b[BN.to[s]].quaternion.setFromAxisAngle(XA, -cl(o[f + 6], 0, 1));
@@ -280,4 +298,7 @@ export class Rig {
   }
 }
 const _e = new T.Euler(), _q = Array.from({ length: 9 }, () => new T.Quaternion()), _v = Array.from({ length: 11 }, () => new T.Vector3()), XA = new T.Vector3(1, 0, 0), YA = new T.Vector3(0, 1, 0), ZA = new T.Vector3(0, 0, 1), _m = new T.Matrix4();
+const lim = (x, a, b) => { const v = abs(x); return v <= a ? x : sign(x) * (a + (b - a) * (1 - exp(-(v - a) / (b - a)))); }, _t = [0, 0, 0]; // ค่อยๆ หน่วงจาก a ไม่ให้ถึง b
+// แยกการหมุนของข้อเท้า: [กระดก (รอบ X), บิดรอบหน้าแข้ง (Y), พลิก (Z)] ไม่มีจุดบอดตอนชี้ปลายเท้า
+function twist(q) { const s = q.w < 0 ? -1 : 1, l = hypot(q.y, q.w) || 1, ty = q.y * s / l, tw = q.w * s / l, x = (q.x * tw - q.z * ty) * s, z = (q.z * tw + q.x * ty) * s, n = hypot(x, z), k = n > 1e-6 ? 2 * Math.atan2(n, min(1, l)) / n : 2; _t[0] = x * k; _t[1] = 2 * Math.atan2(ty, tw); _t[2] = z * k; return _t; }
 function basis(q, dir, front) { const y = _v[8].copy(dir).negate(), z = _v[9].copy(front).addScaledVector(y, -front.dot(y)).normalize(), x = _v[10].crossVectors(y, z); return q.setFromRotationMatrix(_m.makeBasis(x, y, z)); }
